@@ -80,6 +80,8 @@ export function QueueCard({ it, onDone, organizers, spread }: {
         ? `Everyone will see ${it.business_name ?? "this business"} as closed. You can't undo this from the queue.` : undefined };
   const approveBlocked = !!fixing && (!newValue || unchanged);
   const compare = it.context?.compare;
+  // A new event has no page until it's published.
+  const eventPage = !!it.event_id && it.kind !== "reported_reply" && !["create", "publish", "request"].includes(it.action ?? "");
   const facts = it.context?.facts?.filter((f) => f.value !== null && f.value !== "") ?? [];
 
   async function decide(decision: "approve" | "reject") {
@@ -151,7 +153,7 @@ export function QueueCard({ it, onDone, organizers, spread }: {
         </div>
       </Part>
 
-      {(facts.length > 0 || it.context?.link || it.business_id || it.event_id) && (
+      {(facts.length > 0 || it.context?.link || it.business_id || eventPage) && (
         <Part title="Compare with">
           {facts.length > 0 && (
             <dl className="divide-y divide-line rounded-md border border-line bg-bone px-3 text-sm">
@@ -166,8 +168,7 @@ export function QueueCard({ it, onDone, organizers, spread }: {
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {it.context?.link && <Link href={it.context.link.href} className="link">{it.context.link.label}</Link>}
             {it.business_id && <Link href={`/businesses/${it.business_id}`} className="link">Open {it.business_name ?? "the business"}</Link>}
-            {/* A new event has no page until it's published. */}
-            {it.event_id && it.kind !== "reported_reply" && !["create", "publish", "request"].includes(it.action ?? "") && <Link href={`/events/${it.event_id}`} className="link">Open the event</Link>}
+            {eventPage && <Link href={`/events/${it.event_id}`} className="link">Open the event</Link>}
             {aboutEvent && it.kind === "correction_flag" && <Link href={`/events/${it.event_id}/edit`} className="link">Open its edit page</Link>}
           </p>
         </Part>
