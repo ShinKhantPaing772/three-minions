@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useOrganizers } from "@/components/EventTools";
+import { ReasonStep } from "@/components/ReasonStep";
 import { ReportReply } from "@/components/PostActions";
 import { useSession } from "@/components/useSession";
 import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import type { Comment } from "@/lib/events";
+import type { Reason } from "@/lib/queue";
 
 const NOTE = "Comments appear right away with your name. Don't share anyone's address or phone number but your own.";
 
@@ -43,6 +45,7 @@ export function EventComments({ id, initial, organizer }: { id: string; initial:
   const [open, setOpen] = useState<{ kind: "reply" | "edit"; id: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; options: Reason[] } | null>(null);
   // A ref locks at once; the disabled button only takes effect on the next render.
   const sending = useRef(false);
   const token = session?.token;
@@ -77,6 +80,16 @@ export function EventComments({ id, initial, organizer }: { id: string; initial:
     );
   };
 
+  // Your own comment just needs a yes. Someone else's needs a reason they'll be shown.
+  async function remove(c: Comment) {
+    if (c.mine) {
+      if (window.confirm("Delete this comment?")) run(() => api(`/events/${id}/comments/${c.id}`, { method: "DELETE" }), "Couldn't delete it");
+      return;
+    }
+    try { setRemoving({ id: c.id, options: await api<Reason[]>("/admin/removal-reasons") }); }
+    catch (err) { setMsg(err instanceof Error ? err.message : "Couldn't load the reasons"); }
+  }
+
   const one = (c: Comment, isReply: boolean) => {
     if (c.removed) return <p className="text-sm italic text-muted">This comment was removed.</p>;
     const editing = open?.kind === "edit" && open.id === c.id;
@@ -96,10 +109,18 @@ export function EventComments({ id, initial, organizer }: { id: string; initial:
           {c.mine && !editing && <button type="button" className="link" onClick={() => setOpen({ kind: "edit", id: c.id })}>Edit</button>}
           {(c.mine || session?.user.is_admin) && (
             <button type="button" disabled={busy} className="link"
-              onClick={() => { if (window.confirm("Delete this comment?")) run(() => api(`/events/${id}/comments/${c.id}`, { method: "DELETE" }), "Couldn't delete it"); }}>Delete</button>
+              onClick={() => remove(c)}>Delete</button>
           )}
           {!c.mine && !session?.user.is_admin && <span className="meta"><ReportReply replyId={c.id} /></span>}
         </div>
+        {removing?.id === c.id && (
+          <ReasonStep id={c.id} label="Remove comment" confirm="Its author is told why and can appeal once." options={removing.options}
+            reader="The comment's author sees this reason." busy={busy} onBack={() => setRemoving(null)}
+            onYes={(r) => run(async () => {
+              await api(`/events/${id}/comments/${c.id}?${new URLSearchParams({ reason_code: r?.code ?? "", reason: r?.note ?? "" })}`, { method: "DELETE" });
+              setRemoving(null);
+            }, "Couldn't remove it")} />
+        )}
         {open?.kind === "reply" && open.id === c.id && (
           // A reply to a reply joins the same conversation.
           <Writer id={`reply-${c.id}`} label={`Reply to ${c.author}${isReply ? " in this conversation" : ""}`} send="Post reply" busy={busy}
