@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { Icon } from "@/components/Icon";
 import { addDays, townToday } from "@/lib/eventRange";
-import { placeName, sameDay, timeOnly, type Ev } from "@/lib/events";
+import { FEATURES, placeName, sameDay, timeOnly, type Ev } from "@/lib/events";
 
 const dayName = (iso: string, long = true) => new Date(iso).toLocaleDateString("en-CA",
   { weekday: long ? "long" : "short", month: long ? "long" : "short", day: "numeric", timeZone: "America/Toronto" });
@@ -82,5 +82,18 @@ export function EventFacts({ event: e, ended, organizer }: { event: Ev; ended: b
       </Fact>
       {organizer && <Fact icon="people" label="Organizer" wide><span className="text-lg font-semibold">{organizer}</span></Fact>}
     </dl>
+  );
+}
+
+/** What the event offers, as the organizer listed it. Nothing shows when nothing was listed. */
+export function EventOffers({ features }: { features?: string[] }) {
+  const listed = (features ?? []).filter((f) => FEATURES[f]);
+  if (!listed.length) return null;
+  return (
+    <section aria-labelledby="offers" className="space-y-2">
+      <h2 id="offers" className="section-title">What&apos;s offered</h2>
+      <ul className="flex flex-wrap gap-2">{listed.map((f) => <li key={f} className="tag tag-plain !text-sm text-ink">{FEATURES[f]}</li>)}</ul>
+      <p className="meta">Listed by the organizer. Check with them if you need to be sure.</p>
+    </section>
   );
 }

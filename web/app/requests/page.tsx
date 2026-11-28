@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 
 type Req = { id: string; kind: string; status: string; submitted: string; decided?: string | null; details?: string | null;
-  business?: { id: string; name: string } | null; reason?: string | null; action?: string; event_id?: string; event_title?: string; suggested?: boolean };
+  business?: { id: string; name: string } | null; reason?: string | null; action?: string; event_id?: string; event_title?: string; suggested?: boolean; editable?: boolean; revised?: string | null };
 
 const EVENT_KINDS: Record<string, string> = { create: "New event", edit: "Event edit", cancel: "Event cancellation",
   postpone: "Event postponement", remove: "Event removal", request: "Event request" };
@@ -70,7 +70,10 @@ export default function MyRequests() {
                   {!r.event_title && r.business && <h2 className="card-title"><Link href={`/businesses/${r.business.id}`} className="link">{r.business.name}</Link></h2>}
                   {r.details && <p className="whitespace-pre-line text-sm">{r.details}</p>}
                   {r.reason && <p className="rounded-md bg-bone px-3 py-2 text-sm"><span className="font-medium text-ink">Admin&apos;s reason: </span>{r.reason}</p>}
-                  <p className="meta">Sent {dateTime(r.submitted)}{r.decided ? ` · decided ${dateTime(r.decided)}` : ""}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="meta">Sent {dateTime(r.submitted)}{r.revised ? ` · last changed ${dateTime(r.revised)}` : ""}{r.decided ? ` · decided ${dateTime(r.decided)}` : ""}</p>
+                    {r.editable && <Link href={`/events/requests/${r.id}`} className="btn btn-secondary">Edit request</Link>}
+                  </div>
                 </li>
               );
             })}

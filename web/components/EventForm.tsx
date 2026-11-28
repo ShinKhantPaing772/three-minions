@@ -2,10 +2,13 @@
 
 import { useRef, useState } from "react";
 
-import type { EventForm as Fields, Organizer } from "@/lib/events";
+import { FEATURES, type EventForm as Fields, type Organizer } from "@/lib/events";
+
+import { FeaturePicker } from "./FeaturePicker";
 
 export const BLANK: Fields = { title: "", type: "class", description: "", starts: "", ends: "", attendance_mode: "in_person",
-  location_text: "", online_url: "", organizer: { kind: "", id: "" }, is_free: true, tickets: [], age_range: "", rsvp_url: "", capacity: null };
+  location_text: "", online_url: "", organizer: { kind: "", id: "" }, is_free: true, tickets: [], age_range: "", rsvp_url: "", capacity: null,
+  features: [] };
 
 const MODES: [string, string][] = [["in_person", "In person"], ["online", "Online"], ["mixed", "In person and online"]];
 const orNull = (v: string | null) => v?.trim() || null;
@@ -21,13 +24,16 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
 }
 
 /** One form for adding and editing. The server checks everything again. */
-export function EventForm({ initial, types, organizers, repeats, suggesting, submitLabel, onSubmit }: {
-  initial: Fields; types: string[]; organizers: Organizer[]; repeats?: boolean; submitLabel: string;
+export function EventForm({ initial, types, organizers, repeats, suggesting, submitLabel, onSubmit, features = FEATURES }: {
+  initial: Fields; types: string[]; organizers: Organizer[]; repeats?: boolean; submitLabel: string; features?: Record<string, string>;
   /** A suggestion: nothing is pre-chosen as organizer, and it can be someone who isn't listed. */
   suggesting?: boolean;
   onSubmit: (event: Fields) => Promise<void>;
 }) {
-  const [f, setF] = useState<Fields>(() => (initial.organizer.id || suggesting || !organizers.length ? initial : { ...initial, organizer: organizers[0] }));
+  const [f, setF] = useState<Fields>(() => {
+    const start = { ...initial, features: initial.features ?? [] };
+    return start.organizer.id || suggesting || !organizers.length ? start : { ...start, organizer: organizers[0] };
+  });
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +147,10 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
           <input id="ev-capacity" type="number" min={1} max={100000} className="field" value={f.capacity ?? ""} onChange={(e) => set("capacity", e.target.value ? Math.floor(Number(e.target.value)) : null)} />
         </Field>
       </div>
+      <Field id="ev-features" label="What's offered (optional)"
+        hint="Food, access and other things people check before they go. Choose only what's true: the event page says the organizer listed these.">
+        <FeaturePicker id="ev-features" options={features} value={f.features} onChange={(next) => set("features", next)} />
+      </Field>
       <Field id="ev-rsvp" label="RSVP link (optional)" hint="Your own sign-up page. Visitors go straight there.">
         <input id="ev-rsvp" type="url" maxLength={500} placeholder="https://" className="field" value={f.rsvp_url ?? ""} onChange={(e) => set("rsvp_url", e.target.value)} />
       </Field>

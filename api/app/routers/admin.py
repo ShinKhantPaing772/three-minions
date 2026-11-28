@@ -33,6 +33,8 @@ def _item_out(db: Session, it: ReviewItem) -> dict:
                             if d["action"] == "edit" or v not in (None, "", [])]}
     if it.kind == "event" and d.get("suggested"):
         out["suggested"] = True
+    if it.kind == "event" and d.get("revised"):
+        out |= {"revised": d["revised"], "revisions": len(d.get("revisions") or [])}
     if it.kind in EVENT_REPORTS and d.get("event_id"):
         out |= {"event_id": d["event_id"], "event_title": d.get("event_title")}
     if it.kind == "reported_reply" and str(d.get("post_id", "")).startswith("evt_"):
