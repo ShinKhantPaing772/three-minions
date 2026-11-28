@@ -36,7 +36,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - API (FastAPI + SQLAlchemy): [`api/app/`](../api/app). Routers are in [`api/app/routers/`](../api/app/routers), and role checks are in [`api/app/core/security.py`](../api/app/core/security.py).
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
-- Tests: [`api/tests/`](../api/tests). 27 tests cover roles, the queue, claims, the board, insights privacy, open-now and server restarts.
+- Tests: [`api/tests/`](../api/tests). 31 tests cover roles, the queue, claims, the board, insights privacy, open-now and server restarts.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
@@ -133,6 +133,7 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 **2. Don't stand in the way.** Contact buttons go straight to the business's own phone, website, booking page or map. We don't put a lead form, a middleman inbox or a "contact us through the portal" step in between. Events link to the organizer's own RSVP page.
 
 **3. Tell the truth about everyone.**
+- A verified owner can press **Still correct** to confirm their description, contact details, links and hours. The page shows who confirmed them and today's date, the values don't change, and the history records it. Admins and residents can't do this for them.
 - Every business fact shows where it came from and when, for example "verified owner, 2026-10-30" or "Fergie Business Registry, 2025-03-01".
 - Every change is stored with the old value, the new value, who made it and on whose word.
 - Anyone can report a mistake without an account.
@@ -144,7 +145,7 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 - The Empty Storefront hides any need searched by fewer than 10 people. This kept "escape room", "piano tuner" and "falconry lessons" (1–3 people each) private.
 - Owner insights fold any group under 5 people into "Other".
 - Without consent we keep the event but drop the visitor, session and user IDs.
-- Owners' account IDs never appear on public pages.
+- Owners' account IDs never appear on public pages. We found that public business data was including the editor's account ID inside owner-written messages, removed it, and added a test that scans public responses for account IDs.
 
 **5. Fair to every business.** The directory is ordered by relevance and then by name. Nothing is paid placement, and paying for extras never moves a listing.
 
@@ -163,6 +164,9 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 
 ## Key decisions and tradeoffs
 
+- **The Empty Storefront is one ranked list.** Visitors can sort it by people searching or by interest from outside town. We say plainly that a search isn't a promise to buy.
+- **Every event, notice and published gap has its own page** (`/events/{id}`, `/notices/{id}`, `/insights/{need}`), so each one can be shared. Event pages carry schema.org `Event` data, not yet run through a validator. Cancelled, postponed and past events show no RSVP or join button. A need below the privacy limit has no page. Residents see their own posts and their review status at `/board/mine`.
+
 - **FastAPI + Next.js, built ourselves rather than on a hosted backend.** Public pages render on the server, so link previews, search engines and AI assistants read real content. Role checks live in one place on the server (`security.py`), not in the browser.
 - **Seed records are stored whole in JSON columns, with the fields we filter on copied into real columns.** We can use any seed field without a migration. The cost is less database-level validation, so validation happens in Pydantic models instead.
 - **Gaps are grouped with word rules, not an AI model.** Every grouping is explainable and can be re-run with the same result, and it can't invent demand. The cost is that unusual phrasings may not merge.
@@ -174,9 +178,10 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 
 ## What's not done
 
+- Approving an event or creator-work request records the decision only: it doesn't publish anything, and there's no tool for adding events yet. The review card says so.
+
 - Creator pages, deals and the merch store from the seed aren't built.
-- Approving an "event" queue item records the decision but doesn't create the event; an admin adds it by hand.
-- No owner reminders when facts get old.
+- No owner reminders when facts get old. Owners can press "Still correct", but nothing prompts them to.
 - Rate limiting is per process and in memory.
 - Search uses a small synonym list, not full-text ranking.
 - The Spur AI model isn't used yet. All features work without it.
