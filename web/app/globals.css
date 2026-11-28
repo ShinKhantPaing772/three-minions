@@ -55,6 +55,7 @@
   .card-hover:active { transform: scale(0.995); }
   /* Makes the whole card the link's hit area without wrapping the card in an anchor. */
   .card-link::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+  ol.divide-y > .card-hover:hover { translate: none; box-shadow: none; background: var(--color-bone); }
   .empty { background: var(--color-bone); border: 1px solid var(--color-line); border-radius: 12px; padding: 1.5rem; font-size: 0.9375rem; }
 
   /* Controls */
@@ -98,10 +99,6 @@
   [data-reveal].reveal-wait { opacity: 0; transform: translateY(12px); }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-
-.events .only-free-note { display: none; }
-.events:has(#free-only:checked) .only-free-note { display: block; }
-.events:has(#free-only:checked) li[data-free="no"] { display: none; }
 
 /* The current page, and the one you point at, get an underline that grows in. */
 .nav-link { position: relative; }
