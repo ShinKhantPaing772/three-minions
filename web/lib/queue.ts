@@ -2,11 +2,15 @@
 import { FEATURES, FIELD_NAMES as EVENT_FIELDS, when } from "@/lib/events";
 
 export type Change = { field: string; old: unknown; new: unknown };
+export type Reason = { code: string; label: string };
 export type Fact = { label: string; value: unknown; field?: string | null };
 export type Item = { id: string; kind: string; submitted: string; submitted_by?: string | null; action?: string; urgent?: boolean;
   event_id?: string; event_title?: string; suggested?: boolean; revised?: string | null; revisions?: number; preview?: Change[]; edited_to?: string; submitted_by_name: string;
   details?: string; title?: string; business_id?: string; business_name?: string; proposed?: Record<string, unknown>; field?: string;
   snapshot?: string; reasons?: Record<string, number>;
+  overdue?: boolean; target_days?: number; check_options?: Reason[]; checked_how?: string | null;
+  conflict?: string | null; note?: string | null; can_reveal?: boolean;
+  reason_options?: Record<"approve" | "reject", Reason[] | null>;
   status?: string; decided?: string | null; decided_by?: string | null; decision_reason?: string | null; appeal_waiting?: boolean;
   withheld?: "personal_info" | "turned_down" | "claim" | null; post_id?: string | null; hold_reason?: string; warning?: string;
   context?: { facts?: Fact[]; compare?: Change[]; link?: { label: string; href: string }; fixable?: Fixable[] } };
@@ -16,6 +20,10 @@ export type Section = { slug: string; kind: string; name: string; decide: string
 
 /** In the order they're listed. `check` is advice for the admin; it never decides for them. */
 export const SECTIONS: Section[] = [
+  { slug: "appeals", kind: "appeal", name: "Appeals", decide: "Whether a reply that was removed should come back, now its author has answered.",
+    check: ["Read what the author says before you look at the earlier decision.",
+      "Decide on what the reply says and the rules, not on who wrote it.",
+      "If you made the original decision, let another admin answer if one can."] },
   { slug: "reported-replies", kind: "reported_reply", name: "Reported replies", decide: "Whether a reply or comment someone reported stays up.",
     check: ["Read it together with the post or event it's on, and anything it answers.",
       "Look for someone's address, phone number or other private details. Those can hurt a person for as long as they're showing.",
@@ -82,6 +90,9 @@ export function askFor(it: Item): Ask {
     reject: { label: "Reject", effect: "Records that you turned it down." } };
   const aboutEvent = !!it.event_id && (it.kind === "correction_flag" || it.kind === "removal_request");
   switch (it.kind) {
+    case "appeal": return { tag: "Appeal", question: "Should this removed reply come back?",
+      approve: { label: "Restore reply", effect: "It shows again on the page." },
+      reject: { label: "Keep it removed", effect: "It stays removed. The author can't appeal again." } };
     case "board_post": return { tag: "Board post", question: it.title ? `Publish “${it.title}”?` : "Publish this post?",
       approve: { label: "Publish", effect: "Everyone can see it on the board." },
       reject: { label: "Reject", effect: "It stays off the board. The author sees your reason." } };
@@ -109,7 +120,7 @@ export function askFor(it: Item): Ask {
         reject: { label: "Reject", effect: "The listing stays as it is." } };
     case "reported_reply": return { tag: "Reported reply", question: "Should this reply be removed?",
       approve: { label: "Remove reply", effect: "People can no longer see it.",
-        confirm: "People will no longer be able to see this reply. You can't undo this from the queue." },
+        confirm: "People will no longer be able to see this reply. Its author is told why and can appeal once." },
       reject: { label: "Keep reply", effect: "It stays up, or shows again if it was hidden. One its author deleted stays deleted." } };
     default: return { tag: "Creator work", question: "Accept this request about a creator's work?",
       approve: { label: "Approve request", effect: "Records your decision. It doesn't publish the work." },
@@ -181,6 +192,7 @@ export function outcomeFor(it: Item): { label: string; yes: boolean } {
   const aboutEvent = !!it.event_id;
   switch (it.kind) {
     case "board_post": return pick("Post published", "Not published");
+    case "appeal": return pick("Reply restored", "Stays removed");
     case "claim": return pick("Owner verified", "Claim turned down");
     case "edit": return pick("Edit applied", "Edit not applied");
     case "correction_flag": return pick("Report accepted", "No change made");
@@ -188,4 +200,14 @@ export function outcomeFor(it: Item): { label: string; yes: boolean } {
     case "reported_reply": return pick("Reply removed", "Reply kept");
     default: return pick("Approved, nothing published", "Turned down");
   }
+}
+
+/** Who will read the reason for a choice, so it can be written for them. */
+export function readerOf(it: Item, decision: "approve" | "reject"): string {
+  if (it.kind === "reported_reply") return decision === "approve" ? "The reply's author sees this reason." : "The person who reported it sees this reason.";
+  if (it.kind === "appeal") return decision === "approve" ? "The author sees this reason, and so does whoever reported the reply." : "The author sees this reason.";
+  if (it.kind === "removal_request" && decision === "approve") return "It's kept in the archive. Nobody is sent it.";
+  if (it.id.startsWith("event:")) return "Nobody is sent this reason. It's kept in the archive.";
+  if (it.kind === "board_post") return "The author sees this reason.";
+  return it.submitted_by ? "The person who sent this sees this reason." : "Sent without signing in, so nobody is shown it. It's kept in the archive.";
 }
