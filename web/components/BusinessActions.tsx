@@ -11,7 +11,7 @@ import { useSession } from "./useSession";
 
 type Mode = null | "claim" | "flag";
 
-export function BusinessActions({ id, name, claimStatus }: { id: string; name: string; claimStatus: string }) {
+export function BusinessActions({ id, name, claimStatus, closed }: { id: string; name: string; claimStatus: string; closed?: boolean }) {
   const { session } = useSession();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(null);
@@ -70,7 +70,8 @@ export function BusinessActions({ id, name, claimStatus }: { id: string; name: s
         <button onClick={share} className="chip">Share</button>
         {isOwner && pageEdit && !pageEdit.editing && <button onClick={() => { setMsg(null); setMode(null); pageEdit.start(); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="chip chip-on">Edit this page</button>}
         {isOwner && <button disabled={busy} onClick={confirmDetails} className="chip">Still correct</button>}
-        {isOwner && <a href={`/businesses/${id}/sign`} className="chip">Print a window sign</a>}
+        {/* Anyone can pin up a business's details. For its owner it's the sign for their window. */}
+        {!closed && <a href={`/businesses/${id}/sign`} className="chip">{isOwner ? "Print a window sign" : "Print a flyer"}</a>}
         {!isOwner && session && claimStatus !== "verified" && <button onClick={() => { setText(""); setMsg(null); setMode("claim"); }} className="chip">I own this business</button>}
         {!isOwner && !session && claimStatus !== "verified" && <Link href="/login" className="chip">Own this business? Sign in to claim it</Link>}
         <button onClick={() => { setRemoval(false); setText(""); setMsg(null); setMode("flag"); }} className="chip">Report a mistake</button>
