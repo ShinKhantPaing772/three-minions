@@ -7,6 +7,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import Business, FactChange
 from app.services.hours import now_in_town
+from app.services.validate import check_fact
 
 # Facts an owner (or a suggested edit) may change. Name, address and category come from the
 # registry and change only through an admin.
@@ -63,7 +64,11 @@ def _get(d: dict, path: str):
 def _set(d: dict, path: str, value) -> None:
     parts = path.split(".")
     for part in parts[:-1]:
-        d = d.setdefault(part, {})
+        if d.get(part) is None:
+            d[part] = {}
+        d = d[part]
+        if not isinstance(d, dict):
+            raise ValueError(f"'{path}' can't be changed this way")
     d[parts[-1]] = value
 
 
@@ -85,6 +90,9 @@ def apply_changes(db: Session, business: Business, changes: dict, *, by: str | N
         db.add(FactChange(business_id=business.id, field=path, old_value=old, new_value=value,
                           changed_by=by, source=source))
         changed.append(top)
+    # Check the finished value, so a change to one part (such as "hours.mon") is checked too.
+    for field in set(changed):
+        check_fact(field, data.get(field))
     if changed:
         fields = sorted(set(changed))
         data.setdefault("sources", []).append({"fields": fields, "source": source, "as_of": today})

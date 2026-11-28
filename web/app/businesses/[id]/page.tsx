@@ -114,7 +114,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       </div>
 
       <Track event="page_view" businessId={b.id} />
-      <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} />
+      <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} hours={b.hours} />
       <p className="meta">Last updated {facts.last_updated ?? b.last_updated}. Every fact shows where it came from.</p>
     </article>
   );

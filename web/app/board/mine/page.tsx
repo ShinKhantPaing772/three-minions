@@ -29,7 +29,7 @@ export default function MyPosts() {
   if (!session) return <p className="empty mx-auto max-w-md text-center"><Link href="/login" className="link">Sign in</Link> to see your posts.</p>;
   return (
     <div className="mx-auto max-w-3xl space-y-8">
-      <PageHeader eyebrow="Community board" title="My posts" action={<Link href="/board/new" className="btn btn-primary">Post to the town</Link>}>
+      <PageHeader eyebrow="Community board" title="My posts" action={<div className="flex flex-wrap gap-2"><Link href="/requests" className="btn btn-secondary">My requests</Link><Link href="/board/new" className="btn btn-primary">Post to the town</Link></div>}>
         <p className="text-sm">Only you can see this list.</p>
       </PageHeader>
       {error ? <p role="alert" className="empty">{error} <button className="link" onClick={load}>Try again</button></p>
