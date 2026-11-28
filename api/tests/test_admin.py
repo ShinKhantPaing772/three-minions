@@ -15,7 +15,7 @@ def test_approve_claim_makes_demo_owner_verified(client):
     h = token(client, "admin")
     kinds = {i["kind"] for i in client.get("/api/v1/admin/queue", headers=h).json()}
     assert {"claim", "edit", "board_post"} <= kinds
-    r = client.post("/api/v1/admin/queue/rq_001/decision", headers=h, json={"decision": "approve"})
+    r = client.post("/api/v1/admin/queue/rq_001/decision", headers=h, json={"decision": "approve", "check": "in_person"})
     assert r.json()["status"] == "approved"
     me = client.get("/api/v1/auth/me", headers=token(client, "owner")).json()
     assert "gorge-view-bnb" in me["owned_businesses"]
@@ -118,7 +118,7 @@ def test_a_decision_moves_a_report_into_the_archive(client):
     client.post(f"/api/v1/board/replies/{reply['id']}/report", headers=token(client, "resident"), json={"reason": "off_topic"})
     item = next(i for i in _queue(client) if i["kind"] == "reported_reply" and i.get("snapshot") == reply["text"])
     assert item["id"] not in [i["id"] for i in _archive(client)]
-    client.post(f"/api/v1/admin/queue/{item['id']}/decision", headers=h, json={"decision": "reject", "reason": "It's on topic"})
+    client.post(f"/api/v1/admin/queue/{item['id']}/decision", headers=h, json={"decision": "reject", "reason_code": "other", "reason": "It's on topic"})
     assert item["id"] not in [i["id"] for i in _queue(client)]
     done = _archive(client)
     assert done[0]["id"] == item["id"]  # newest decision first
@@ -138,7 +138,7 @@ def _all_decided(client):
 
 def _decide(client, item_id, decision, reason=None):
     r = client.post(f"/api/v1/admin/queue/{item_id}/decision", headers=token(client, "admin"),
-                    json={"decision": decision, "reason": reason})
+                    json={"decision": decision, "reason_code": "other", "reason": reason or "A reason for the test", "check": "in_person"})
     assert r.status_code == 200, r.text
 
 
