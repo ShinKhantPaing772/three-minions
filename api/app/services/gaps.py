@@ -101,12 +101,19 @@ def _closest(db: Session, key: str) -> list[dict]:
     words = [w for w in key.split() if len(w) > 2 and w not in GENERIC]
     out = []
     for b in db.scalars(select(Business).where(Business.status == "open")).all():
-        hay = " ".join(str(x) for x in [b.name, b.data.get("description"), b.data.get("subcategory"),
-                                        " ".join(b.data.get("tags") or [])]).lower()
-        hits = sum(1 for w in words if w in hay)
+        hay = _what_it_does(b)
+        hits = sum(1 for w in words if re.search(rf"\b{re.escape(w)}s?\b", hay))
         if hits:
             out.append((hits, b.name, b.id))
     return [{"id": i, "name": n} for _, n, i in sorted(out, reverse=True)[:3]]
+
+
+def _what_it_does(b: Business) -> str:
+    """A listing's words about the business itself. Who is welcome there isn't something it offers:
+    a brewery with dogs welcome on the patio is no help to someone looking for a dog groomer."""
+    description = [s for s in re.split(r"(?<=[.!?])\s+", b.data.get("description") or "") if "welcome" not in s.lower()]
+    tags = [t for t in b.data.get("tags") or [] if "friendly" not in t.lower()]
+    return " ".join([b.name, str(b.data.get("subcategory") or ""), *description, *tags]).lower()
 
 
 def _label(q: str) -> str:
