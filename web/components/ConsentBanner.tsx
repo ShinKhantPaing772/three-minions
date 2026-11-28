@@ -1,12 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { getConsent, setConsent } from "@/lib/consent";
 
 export function ConsentBanner() {
   const [open, setOpen] = useState(false);
-  useEffect(() => { setOpen(getConsent() === null); }, []);
+  useEffect(() => {
+    // Also closes when the choice is made on the privacy page.
+    const read = () => setOpen(getConsent() === null);
+    read();
+    window.addEventListener("fergie-consent", read);
+    return () => window.removeEventListener("fergie-consent", read);
+  }, []);
   if (!open) return null;
   const choose = (v: "accepted" | "declined") => { setConsent(v); setOpen(false); };
   return (
@@ -14,7 +21,8 @@ export function ConsentBanner() {
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <p className="min-w-[16rem] flex-1 text-xs leading-snug sm:text-[0.8125rem] sm:leading-relaxed">
           Fergie&apos;s site counts visits to learn what the town needs and to show businesses how people find them.
-          Businesses only ever see totals, never you. We ask again in six months.
+          Businesses only ever see totals, never you. We ask again in six months.{" "}
+          <Link href="/privacy" className="link">Learn more</Link>
         </p>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           <button onClick={() => choose("declined")} className="btn btn-secondary">Count me out</button>
