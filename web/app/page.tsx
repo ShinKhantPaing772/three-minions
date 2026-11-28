@@ -82,7 +82,7 @@ export default async function Home() {
             {events?.slice(0, 3).map((e) => (
               <li key={e.id} className="py-3 first:pt-0">
                 <p className="eyebrow">{day(e.starts)}</p>
-                <p className="text-sm text-ink">{e.title}</p>
+                <Link href={`/events/${e.id}`} className="text-sm font-medium text-ink hover:underline">{e.title}</Link>
               </li>
             ))}
           </ul>

@@ -3,17 +3,11 @@ import Link from "next/link";
 
 import { PageHeader } from "@/components/PageHeader";
 import { serverApi } from "@/lib/api";
+import { STATUS, when, type Ev, type Ref } from "@/lib/events";
 import { pageMeta } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({ title: "Events", description: "What's on in Fergie, and who's making it happen.", path: "/events" });
 
-type Ref = { kind: string; id: string; name?: string | null } | null;
-type Ev = { id: string; title: string; starts: string; ends?: string; location_text?: string; description?: string;
-  is_free?: boolean; event_status: string; previous_starts?: string | null; rsvp_url?: string | null; online_url?: string | null;
-  venue: Ref; organizer: Ref };
-
-const STATUS: Record<string, string> = { cancelled: "Cancelled", postponed: "Postponed", rescheduled: "New date", moved_online: "Now online" };
-const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Toronto" });
 const href = (r: Ref) => (r?.kind === "business" ? `/businesses/${r.id}` : null);
 
 export default async function Events() {
@@ -27,13 +21,13 @@ export default async function Events() {
         <li key={e.id} data-reveal data-free={e.is_free ? "yes" : "no"} className="card card-hover space-y-2">
           <p className="eyebrow">{when(e.starts)}{e.location_text ? ` · ${e.location_text}` : ""}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="card-title">{e.title}</h3>
+            <h3 className="card-title"><Link href={`/events/${e.id}`} className="card-link">{e.title}</Link></h3>
             {STATUS[e.event_status] && <span className={`tag ${e.event_status === "cancelled" ? "tag-red" : "tag-yellow"}`}>{STATUS[e.event_status]}</span>}
             {e.is_free && <span className="tag tag-green">Free</span>}
           </div>
-          {e.previous_starts && <p className="meta">Was {when(e.previous_starts)}</p>}
+          {!!e.previous_starts?.length && <p className="meta">Was {e.previous_starts.map(when).join(", then ")}</p>}
           <p className="text-sm">{e.description}</p>
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm [&_a]:relative [&_a]:z-10">
             {e.organizer?.name && <span className="text-muted">By {href(e.organizer) ? <Link href={href(e.organizer)!} className="link">{e.organizer.name}</Link> : e.organizer.name}</span>}
             {e.rsvp_url && <a href={e.rsvp_url} rel="noopener" className="link">RSVP with the organizer</a>}
             {e.online_url && <a href={e.online_url} rel="noopener" className="link">Join online</a>}
