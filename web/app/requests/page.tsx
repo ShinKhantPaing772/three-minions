@@ -9,13 +9,21 @@ import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 
 type Req = { id: string; kind: string; status: string; submitted: string; decided?: string | null; details?: string | null;
-  business?: { id: string; name: string } | null; reason?: string | null };
+  business?: { id: string; name: string } | null; reason?: string | null; action?: string; event_id?: string; event_title?: string };
+
+const EVENT_KINDS: Record<string, string> = { create: "New event", edit: "Event edit", cancel: "Event cancellation",
+  postpone: "Event postponement", remove: "Event removal", request: "Event request" };
+const EVENT_DONE: Record<string, [string, string]> = { create: ["Published", "Not published"], edit: ["Changes applied", "Changes not applied"],
+  cancel: ["Cancellation confirmed", "Turned down: event restored"], postpone: ["Postponement confirmed", "Turned down: event restored"],
+  remove: ["Removal confirmed", "Turned down: event restored"], request: ["Published", "Turned down"] };
 
 const KINDS: Record<string, string> = { claim: "Business claim", edit: "Suggested edit", correction_flag: "Reported mistake",
   removal_request: "Removal request", reported_reply: "Reported reply", event: "Event request", creator_work: "Creator work" };
 
 function outcome(r: Req): [string, string] {
   if (r.status === "pending") return ["Waiting for review", "tag-yellow"];
+  const event = r.action ? EVENT_DONE[r.action] : undefined;
+  if (event) return r.status === "approved" ? [event[0], "tag-green"] : [event[1], "tag-red"];
   if (r.status === "rejected") return [r.kind === "correction_flag" ? "No change made" : "Turned down", "tag-red"];
   if (r.status === "kept") return ["Reply kept", "tag-plain"];
   if (r.status === "removed") return ["Reply removed", "tag-green"];
@@ -51,8 +59,12 @@ export default function MyRequests() {
               const [label, colour] = outcome(r);
               return (
                 <li key={r.id} className="card space-y-2">
-                  <div className="flex flex-wrap gap-2"><span className={`tag ${colour}`}>{label}</span><span className="tag tag-plain">{KINDS[r.kind] ?? r.kind.replace(/_/g, " ")}</span></div>
-                  {r.business && <h2 className="card-title"><Link href={`/businesses/${r.business.id}`} className="link">{r.business.name}</Link></h2>}
+                  <div className="flex flex-wrap gap-2"><span className={`tag ${colour}`}>{label}</span><span className="tag tag-plain">{(r.action && EVENT_KINDS[r.action]) || KINDS[r.kind] || r.kind.replace(/_/g, " ")}</span></div>
+                  {r.event_title && (
+                    <h2 className="card-title">{r.status === "approved" && r.action !== "remove"
+                      ? <Link href={`/events/${r.event_id}`} className="link">{r.event_title}</Link> : r.event_title}</h2>
+                  )}
+                  {!r.event_title && r.business && <h2 className="card-title"><Link href={`/businesses/${r.business.id}`} className="link">{r.business.name}</Link></h2>}
                   {r.details && <p className="whitespace-pre-line text-sm">{r.details}</p>}
                   {r.reason && <p className="rounded-md bg-bone px-3 py-2 text-sm"><span className="font-medium text-ink">Admin&apos;s reason: </span>{r.reason}</p>}
                   <p className="meta">Sent {dateTime(r.submitted)}{r.decided ? ` · decided ${dateTime(r.decided)}` : ""}</p>
