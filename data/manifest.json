@@ -90,6 +90,26 @@
       "checksums": {
         "data/open/met_works.json": "187d2a98e8d83a3d67ca5662a6bce5983ca62042af0c734fac43316b10b1aa43"
       }
+    },
+    {
+      "id": "profanity-list-en",
+      "kind": "fetched",
+      "description": "An open list of 434 English profanities and slurs, each with the spellings it matches, tags and a severity from 1 (mild) to 4 (severe). The API uses it to keep vulgar words out of comments and replies, which go live without review. Which terms it acts on is set in api/app/services/wordfilter.py.",
+      "files": [
+        "data/team/profanity_en.json"
+      ],
+      "script": "data/team/fetch_profanity_list.py",
+      "source_name": "@dsojevic/profanity-list 1.0.0 on npm, by David Sojevic",
+      "source_url": "https://www.npmjs.com/package/@dsojevic/profanity-list",
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "credit": "Profanity list by David Sojevic, MIT License. The full license text is in the file.",
+      "retrieved": "2026-11-28",
+      "records_key": "terms",
+      "record_source_field": "source",
+      "checksums": {
+        "data/team/profanity_en.json": "de78bda2992102c3c19755addd9b8d6ce66cfbebe9fcccb56712b39fda5f23e4"
+      }
     }
   ]
 }
