@@ -88,7 +88,10 @@ export function BusinessActions({ id, name, claimStatus, hours, attributes }: {
       {mode === "claim" && (
         <form className="drop card space-y-3" onSubmit={(e) => { e.preventDefault(); send(`/businesses/${id}/claim`, { method: "POST", body: JSON.stringify({ details: text }) }); }}>
           <label htmlFor="claim" className="label">How can an admin confirm you own {name}?</label>
-          <textarea id="claim" required minLength={10} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className="field" />
+          <textarea id="claim" required minLength={10} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} aria-describedby="claim-privacy" className="field" />
+          <p id="claim-privacy" className="rounded-md bg-blue-wash px-3 py-2 text-sm text-ink">
+            Don&apos;t include private phone numbers, email or home addresses. An admin checks ownership using the contact details already on this listing. This is a demo: anyone can use the demo admin login and read what you write here.
+          </p>
           <button disabled={busy} className="btn btn-primary">{busy ? "Sending…" : "Send claim"}</button>
         </form>
       )}
