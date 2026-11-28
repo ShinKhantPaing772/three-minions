@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { Pagination } from "@/components/Pagination";
-import { fromSquare, GROUPS, groupOf, MARKET_SQUARE, metres, shapePath, type MapBusiness, type MapPlace } from "@/lib/geo";
+import { fromSquare, groupOf, MARKET_SQUARE, metres, shapePath, type MapBusiness, type MapPlace } from "@/lib/geo";
 import { tilesFor } from "@/lib/tiles";
 
 const AREAS: [string, string][] = [["", "Whole town"], ["downtown", "Downtown"], ["north-ward", "North Ward"], ["mill-flats", "Mill Flats"],
@@ -32,7 +32,6 @@ export function TownMap({ businesses, places, focus, single }: { businesses: Map
   const start = businesses.find((b) => b.id === focus);
   const [selected, setSelected] = useState<string | null>(single ? (businesses[0]?.id ?? null) : (start?.id ?? null));
   const [hover, setHover] = useState<string | null>(null);
-  const [hidden, setHidden] = useState<string[]>([]);
   const [area, setArea] = useState(start?.address?.neighbourhood && start.address.neighbourhood !== "rural" ? start.address.neighbourhood : "");
   const [zoom, setZoom] = useState(1);
   const frame = useRef<HTMLDivElement>(null);
@@ -60,7 +59,7 @@ export function TownMap({ businesses, places, focus, single }: { businesses: Map
   const narrow = width < 420;
   const height = Math.round(width * (single ? (narrow ? 0.95 : 0.62) : width < 480 ? 1 : 0.75));
   const placed = businesses.filter((b) => b.geo);
-  const shown = placed.filter((b) => !hidden.includes(groupOf(b.category).id));
+  const shown = placed;
   const chosen = shown.find((b) => b.id === selected) ?? null;
 
   // What the view has to fit: one area, everything shown, or one business and Market Square.
@@ -217,18 +216,6 @@ export function TownMap({ businesses, places, focus, single }: { businesses: Map
 
   return (
     <section aria-label="Town map" className="space-y-4">
-      <div role="group" aria-label="Show or hide kinds of place" className="flex flex-wrap gap-2">
-        {GROUPS.map((g) => {
-          const count = placed.filter((b) => groupOf(b.category).id === g.id).length;
-          const on = !hidden.includes(g.id);
-          return (
-            <button key={g.id} type="button" aria-pressed={on} disabled={!count} className={`chip ${on ? "" : "opacity-45"}`}
-              onClick={() => { setHidden(on ? [...hidden, g.id] : hidden.filter((x) => x !== g.id)); setListPage(null); }}>
-              <Marker category={g.categories[0]} size={5.5} /><span className={on ? "" : "line-through"}>{g.label}</span><span className="text-muted">{count}</span>
-            </button>
-          );
-        })}
-      </div>
       {notice}
       <div role="group" aria-label="Choose a part of town" className="flex flex-wrap gap-2">
         {AREAS.map(([id, name]) => (
@@ -275,7 +262,7 @@ export function TownMap({ businesses, places, focus, single }: { businesses: Map
               </li>
             ))}
           </ul>
-          {!nearestFirst.length && <p className="px-4 py-3 text-sm text-muted">Nothing to show. Turn a kind of place back on.</p>}
+          {!nearestFirst.length && <p className="px-4 py-3 text-sm text-muted">No places to show here.</p>}
           {listPages > 1 && (
             <div className="border-t border-line p-2">
               <Pagination compact label="Pages of the places list" page={listAt} last={listPages} onPage={setListPage} />
