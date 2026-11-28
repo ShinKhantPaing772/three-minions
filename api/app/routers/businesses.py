@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.security import is_admin, is_verified_owner, optional_user
 from app.db import get_db
 from app.models import Business, Record, User
+from app.services.facts import without_accounts
 from app.services.hours import open_now, today_hours
 
 router = APIRouter(tags=["directory"])
@@ -23,7 +24,7 @@ SYNONYMS = {
 
 
 def public_business(b: Business, viewer: User | None = None, db: Session | None = None) -> dict:
-    data = {k: v for k, v in b.data.items() if k not in PRIVATE_FIELDS}
+    data = without_accounts({k: v for k, v in b.data.items() if k not in PRIVATE_FIELDS})
     data["claim_status"] = b.claim_status
     data["open_now"] = open_now(b.data)
     data["today"] = today_hours(b.data)

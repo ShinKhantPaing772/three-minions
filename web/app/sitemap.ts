@@ -2,11 +2,14 @@ import type { MetadataRoute } from "next";
 
 import { serverApi } from "@/lib/api";
 import { SITE_URL } from "@/lib/qr";
+import { gapPath, type Gaps, type Notice } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { items } = await serverApi<{ items: { id: string; last_updated?: string }[] }>("/businesses?limit=100");
   const fixed = ["", "/directory", "/events", "/board", "/notices", "/insights"].map((p) => ({ url: `${SITE_URL}${p}` }));
-  return [...fixed, ...items.map((b) => ({ url: `${SITE_URL}/businesses/${b.id}`, lastModified: b.last_updated }))];
+  const [notices, report, events] = await Promise.all([serverApi<{ active: Notice[] }>("/notices"), serverApi<Gaps>("/insights/gaps"), serverApi<{ id: string }[]>("/events")]);
+  const details = [...notices.active.map((n) => `/notices/${n.id}`), ...report.gaps.map(gapPath), ...events.map((e) => `/events/${e.id}`)].map((p) => ({ url: `${SITE_URL}${p}` }));
+  return [...fixed, ...details, ...items.map((b) => ({ url: `${SITE_URL}/businesses/${b.id}`, lastModified: b.last_updated }))];
 }

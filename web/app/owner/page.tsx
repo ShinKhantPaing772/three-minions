@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { CountUp } from "@/components/CountUp";
+import { dateTime } from "@/lib/format";
 import { RoleGate } from "@/components/RoleGate";
 import { WeekBars } from "@/components/WeekBars";
 import { api } from "@/lib/api";
@@ -69,7 +70,7 @@ function Owner() {
           <section className="card space-y-4">
             <h2 className="section-title">Views per week</h2>
             <WeekBars weeks={ins.weeks} />
-            <p className="meta">{ins.period?.from} to {ins.period?.to}</p>
+            <p className="meta">{dateTime(ins.period?.from)} to {dateTime(ins.period?.to)}</p>
           </section>
           <div className="grid gap-4 md:grid-cols-2">
             <Bars title="How people reach you" data={ins.contacts} />
