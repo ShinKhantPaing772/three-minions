@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.security import is_admin, is_verified_owner, optional_user, require_signed_in
 from app.db import get_db
 from app.models import Business, FactChange, ReviewItem, User
-from app.services.facts import apply_changes, fact_sources
+from app.services.facts import apply_changes, confirm_facts, fact_sources, without_accounts
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
 
@@ -77,6 +77,19 @@ def edit_business(business_id: str, body: EditIn, request: Request,
     return {"status": "pending", "queue_id": item.id, "message": "Thanks. An admin will review your suggestion."}
 
 
+@router.post("/businesses/{business_id}/confirm")
+def confirm(business_id: str, request: Request,
+            user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """A verified owner says their details are still right. Only they can: it's their word on the page."""
+    limit(request, "confirm", 20, 3600)
+    b = _business(db, business_id)
+    if not is_verified_owner(db, user, business_id):
+        raise HTTPException(403, "Only this business's verified owner can confirm its details")
+    confirmed = confirm_facts(db, b, by=user.id, source="confirmed by verified owner")
+    db.commit()
+    return {"status": "live", "confirmed": confirmed}
+
+
 class FlagIn(BaseModel):
     field: str | None = Field(None, max_length=64)
     details: str = Field(min_length=5, max_length=1000)
@@ -94,6 +107,26 @@ def flag(business_id: str, body: FlagIn, request: Request,
     return {"status": "pending", "queue_id": item.id, "message": "Thanks. An admin will look at this."}
 
 
+@router.get("/requests/mine")
+def my_requests(user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """What the signed-in person has asked for, and what was decided. Only their own requests.
+
+    Never includes who reviewed it, anyone else's account, or the text of a reported reply.
+    An admin's reason is shown only when the request was turned down.
+    """
+    rows = db.scalars(select(ReviewItem).where(ReviewItem.submitted_by == user.id)
+                      .order_by(ReviewItem.submitted.desc())).all()
+    out = []
+    for it in rows:
+        b = db.get(Business, it.business_id) if it.business_id else None
+        turned_down = it.status in ("rejected", "kept")  # "kept": the reported reply stays up
+        out.append({"id": it.id, "kind": it.kind, "status": it.status, "submitted": it.submitted,
+                    "decided": it.data.get("decided"), "details": it.data.get("details"),
+                    "business": {"id": b.id, "name": b.name} if b else None,
+                    "reason": it.data.get("decision_reason") if turned_down else None})
+    return out
+
+
 @router.get("/businesses/{business_id}/facts")
 def facts(business_id: str, db: Session = Depends(get_db)):
     """Where each fact came from, and every change to it (who is shown as a role, not a person)."""
@@ -101,5 +134,5 @@ def facts(business_id: str, db: Session = Depends(get_db)):
     changes = db.scalars(select(FactChange).where(FactChange.business_id == business_id)
                          .order_by(FactChange.changed_at.desc())).all()
     return {"sources": fact_sources(b.data), "last_updated": b.data.get("last_updated"),
-            "history": [{"field": c.field, "old": c.old_value, "new": c.new_value, "source": c.source,
+            "history": [{"field": c.field, "old": without_accounts(c.old_value), "new": without_accounts(c.new_value), "source": c.source,
                          "changed_at": c.changed_at.isoformat() if c.changed_at else None} for c in changes]}

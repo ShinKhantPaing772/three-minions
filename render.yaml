@@ -1,9 +1,12 @@
-# Render blueprint for the API. The Postgres database is on Neon, and the website deploys to Vercel (root directory: web).
+# Render blueprint for the API. The live service (fergie-api) uses these settings.
+# The Postgres database is on Neon (AWS us-east-2), and the website deploys to Vercel (root directory: web).
 services:
   - type: web
     name: fergie-api
     runtime: docker
     plan: free
+    # Same area as the Neon database and Vercel's functions (cle1), and the closest Render region to Ontario.
+    region: ohio
     dockerfilePath: ./api/Dockerfile
     dockerContext: .
     healthCheckPath: /health

@@ -66,6 +66,17 @@ def notices(db: Session = Depends(get_db)):
     return {"active": sorted(active, key=lambda n: n["issued"], reverse=True), "recent": recent}
 
 
+@router.get("/notices/{notice_id}")
+def notice(notice_id: str, db: Session = Depends(get_db)):
+    r = db.get(Record, ("notices", notice_id))
+    if r is None:
+        raise HTTPException(404, "No notice with that id")
+    n, now = r.data, now_in_town().strftime("%Y-%m-%dT%H:%M")
+    state = "resolved" if n.get("resolved") else "expired" if n.get("expires") and n["expires"] <= now else "active"
+    fields = ("id", "kind", "severity", "issued", "expires", "resolved", "street", "neighbourhood", "text", "source")
+    return {k: n.get(k) for k in fields} | {"state": state}
+
+
 @router.post("/admin/reset-demo")
 def reset_demo(_: object = Depends(require_admin), db: Session = Depends(get_db)):
     """Reload the Fergie seed, undoing every change made through the demo. Run before judging, never during."""

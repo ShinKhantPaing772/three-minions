@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BusinessActions } from "@/components/BusinessActions";
 import { Icon } from "@/components/Icon";
 import { OpenBadge } from "@/components/OpenBadge";
 import { Track } from "@/components/Track";
-import { serverApiIfFound } from "@/lib/api";
+import { TownMap } from "@/components/TownMap";
+import { fromSquare, type MapPlace } from "@/lib/geo";
+import { serverApi, serverApiIfFound } from "@/lib/api";
 import { clip, pageMeta } from "@/lib/site";
 import type { Business } from "@/lib/types";
 
@@ -54,6 +57,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   const data = await load((await params).id);
   if (!data) notFound();
   const [b, facts] = data;
+  const town = b.geo ? await serverApi<{ places: MapPlace[] }>("/town").catch(() => null) : null;
   const mapUrl = b.geo ? `https://www.openstreetmap.org/?mlat=${b.geo.lat}&mlon=${b.geo.lon}#map=18/${b.geo.lat}/${b.geo.lon}` : null;
 
   return (
@@ -88,6 +92,13 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
             <p>{b.address?.street}, Fergie</p>
             <Source facts={facts} field="address" />
             {b.payment?.length ? <p>Pays with: {b.payment.join(", ")}</p> : null}
+            {b.geo && (
+              <div className="space-y-3 pt-2">
+                <p className="font-medium text-ink">{fromSquare(b.geo)}</p>
+                <TownMap single businesses={[b]} places={town?.places ?? []} />
+                <Link href={`/directory?view=map&focus=${b.id}`} className="btn btn-secondary">See it on the town map</Link>
+              </div>
+            )}
           </section>
         </div>
 
@@ -114,7 +125,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       </div>
 
       <Track event="page_view" businessId={b.id} />
-      <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} />
+      <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} hours={b.hours} />
       <p className="meta">Last updated {facts.last_updated ?? b.last_updated}. Every fact shows where it came from.</p>
     </article>
   );

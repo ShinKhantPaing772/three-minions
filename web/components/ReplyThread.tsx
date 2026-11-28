@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 
 import { ReportReply } from "./PostActions";
 import { useSession } from "./useSession";
@@ -18,8 +19,6 @@ export type BoardReply = {
   depth?: number;
   deleted?: boolean;
 };
-
-const when = (s?: string | null) => s?.replace("T", " ") ?? "";
 
 /** Top-level replies in time order, each followed by its own answers. Orphans (parent hidden) show at top level. */
 function threads(replies: BoardReply[]) {
@@ -132,7 +131,7 @@ function LiveReply({ postId, reply, mine, signedIn }: { postId: string; reply: B
       {mode === "edit" ? null : <p className="whitespace-pre-line">{shown.text}</p>}
       {mode !== "edit" && (
         <div className="meta mt-1">
-          <p>{reply.author} · {when(reply.created)}{shown.edited ? <span title={`Edited ${when(shown.edited)}`}> · edited</span> : null}</p>
+          <p>{reply.author} · {dateTime(reply.created)}{shown.edited ? <span title={`Edited ${dateTime(shown.edited)}`}> · edited</span> : null}</p>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {signedIn && (
             <button type="button" className="link" onClick={() => open("reply")} aria-expanded={mode === "reply"}>Reply</button>

@@ -1,0 +1,66 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+
+import { PageHeader } from "@/components/PageHeader";
+import { useSession } from "@/components/useSession";
+import { api } from "@/lib/api";
+import { dateTime } from "@/lib/format";
+
+type Req = { id: string; kind: string; status: string; submitted: string; decided?: string | null; details?: string | null;
+  business?: { id: string; name: string } | null; reason?: string | null };
+
+const KINDS: Record<string, string> = { claim: "Business claim", edit: "Suggested edit", correction_flag: "Reported mistake",
+  removal_request: "Removal request", reported_reply: "Reported reply", event: "Event request", creator_work: "Creator work" };
+
+function outcome(r: Req): [string, string] {
+  if (r.status === "pending") return ["Waiting for review", "tag-yellow"];
+  if (r.status === "rejected") return [r.kind === "correction_flag" ? "No change made" : "Turned down", "tag-red"];
+  if (r.status === "kept") return ["Reply kept", "tag-plain"];
+  if (r.status === "removed") return ["Reply removed", "tag-green"];
+  const approved: Record<string, string> = { claim: "Approved: you're verified", edit: "Applied", removal_request: "Marked closed",
+    correction_flag: "Accepted", event: "Approved, not published", creator_work: "Approved, not published" };
+  return [approved[r.kind] ?? "Approved", "tag-green"];
+}
+
+export default function MyRequests() {
+  const { session, ready } = useSession();
+  const [items, setItems] = useState<Req[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const token = session?.token;
+  const load = useCallback(() => {
+    setError(null);
+    api<Req[]>("/requests/mine").then(setItems).catch((e) => setError(e instanceof Error ? e.message : "Couldn't load your requests"));
+  }, []);
+  useEffect(() => { setItems(null); if (token) load(); }, [token, load]);
+
+  if (!ready) return null;
+  if (!session) return <p className="empty mx-auto max-w-md text-center"><Link href="/login" className="link">Sign in</Link> to see your requests.</p>;
+  return (
+    <div className="mx-auto max-w-3xl space-y-8">
+      <PageHeader title="My requests" action={<Link href="/board/mine" className="btn btn-secondary">My posts</Link>}>
+        <p className="text-sm">Claims, reports and other things you&apos;ve asked an admin to check. Only you can see this list.</p>
+      </PageHeader>
+      {error ? <p role="alert" className="empty">{error} <button className="link" onClick={load}>Try again</button></p>
+        : !items ? <p className="meta" role="status">Loading your requests…</p>
+        : !items.length ? <p className="empty">You haven&apos;t sent any requests yet.</p>
+        : (
+          <ul className="space-y-3">
+            {items.map((r) => {
+              const [label, colour] = outcome(r);
+              return (
+                <li key={r.id} className="card space-y-2">
+                  <div className="flex flex-wrap gap-2"><span className={`tag ${colour}`}>{label}</span><span className="tag tag-plain">{KINDS[r.kind] ?? r.kind.replace(/_/g, " ")}</span></div>
+                  {r.business && <h2 className="card-title"><Link href={`/businesses/${r.business.id}`} className="link">{r.business.name}</Link></h2>}
+                  {r.details && <p className="whitespace-pre-line text-sm">{r.details}</p>}
+                  {r.reason && <p className="rounded-md bg-bone px-3 py-2 text-sm"><span className="font-medium text-ink">Admin&apos;s reason: </span>{r.reason}</p>}
+                  <p className="meta">Sent {dateTime(r.submitted)}{r.decided ? ` · decided ${dateTime(r.decided)}` : ""}</p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+    </div>
+  );
+}

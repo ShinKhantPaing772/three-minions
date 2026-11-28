@@ -54,6 +54,7 @@ export function SiteHeader() {
           {NAV.map((n) => item(n.href, n.label))}
           {session?.user.is_admin && item("/admin/queue", "Review queue")}
           {!!session?.user.owned_businesses.length && item("/owner", "My business")}
+          {session && !session.user.is_admin && item("/requests", "My requests")}
         </nav>
       </div>
     </header>

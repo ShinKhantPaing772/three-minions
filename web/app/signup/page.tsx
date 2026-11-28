@@ -47,7 +47,7 @@ export default function SignupPage() {
           className="field" />
       </div>
       <button disabled={busy} className="btn btn-primary w-full">
-        Create account
+        {busy ? "Creating account…" : "Create account"}
       </button>
       {error && <p role="alert" className="text-sm text-red-ink">{error}</p>}
     </form>

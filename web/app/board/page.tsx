@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { dateTime } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { serverApi } from "@/lib/api";
 import { pageMeta } from "@/lib/site";
@@ -19,7 +20,7 @@ export default async function Board({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
       <PageHeader eyebrow="Neighbour to neighbour" title="Community board"
-        action={<Link href="/board/new" className="btn btn-primary">Post to the town</Link>} />
+        action={<div className="flex flex-wrap gap-2"><Link href="/board/mine" className="btn btn-secondary">My posts</Link><Link href="/board/new" className="btn btn-primary">Post to the town</Link></div>} />
       <nav className="flex flex-wrap gap-2" aria-label="Filter posts">
         <Link href="/board" aria-current={!kind ? "true" : undefined} className={`chip ${!kind ? "chip-on" : ""}`}>All</Link>
         {KINDS.map(([k, label]) => (
@@ -32,7 +33,7 @@ export default async function Board({ searchParams }: { searchParams: Promise<{ 
             <span className="tag tag-plain">{kindName.get(p.kind) ?? p.kind.replace(/_/g, " ")}</span>
             <h2 className="card-title"><Link href={`/board/${p.id}`} className="card-link">{p.title}</Link></h2>
             <p className="line-clamp-2 text-sm">{p.body}</p>
-            <p className="meta">{p.author} · {p.created.slice(0, 10)} · {p.reply_count} {p.reply_count === 1 ? "reply" : "replies"}</p>
+            <p className="meta">{p.author} · {dateTime(p.created.slice(0, 10))} · {p.reply_count} {p.reply_count === 1 ? "reply" : "replies"}</p>
           </li>
         ))}
       </ul>

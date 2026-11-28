@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { BackLink } from "@/components/BackLink";
+import { ShareButton } from "@/components/ShareButton";
+import { serverApiIfFound } from "@/lib/api";
+import { dateTime } from "@/lib/format";
+import { noticeKind, noticeTitle } from "@/lib/notices";
+import { clip, pageMeta } from "@/lib/site";
+import type { Notice } from "@/lib/types";
+
+type Full = Notice & { state: "active" | "resolved" | "expired" };
+const STATE: Record<Full["state"], string> = { active: "In effect now", resolved: "Resolved", expired: "Ended" };
+
+const load = (id: string) => serverApiIfFound<Full>(`/notices/${encodeURIComponent(id)}`);
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const n = await load((await params).id);
+  if (!n) return { title: "Notice not found" };
+  return pageMeta({ title: noticeTitle(n), description: clip(n.text), path: `/notices/${n.id}`, type: "article" });
+}
+
+export default async function NoticePage({ params }: { params: Promise<{ id: string }> }) {
+  const n = await load((await params).id);
+  if (!n) notFound();
+  const facts: [string, string | null | undefined][] = [
+    ["Street", n.street], ["Neighbourhood", n.neighbourhood?.replace(/-/g, " ")],
+    ["Issued", dateTime(n.issued)], ["Expected to end", n.expires ? dateTime(n.expires) : null],
+    ["Resolved", n.resolved ? dateTime(n.resolved) : null], ["Source", n.source],
+  ];
+  return (
+    <article className="mx-auto max-w-2xl space-y-8">
+      <BackLink href="/notices">All notices</BackLink>
+      <header className="space-y-3 border-b border-line pb-6">
+        <span className={`tag ${n.state !== "active" ? "tag-plain" : n.severity === "high" ? "tag-red" : "tag-yellow"}`}>{STATE[n.state]}</span>
+        <h1 className="page-title">{noticeTitle(n)}</h1>
+      </header>
+      <p className="lede">{n.text}</p>
+      <dl className="card divide-y divide-line !py-2">
+        {facts.filter(([, v]) => v).map(([label, value]) => (
+          <div key={label} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr]">
+            <dt className="text-sm text-muted">{label}</dt>
+            <dd className={`text-sm text-ink ${label === "Neighbourhood" ? "capitalize" : ""}`}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ShareButton title={noticeTitle(n)} />
+        <Link href="/notices" className="link text-sm">See other {noticeKind(n.kind).toLowerCase()} and town notices</Link>
+      </div>
+    </article>
+  );
+}

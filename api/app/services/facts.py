@@ -7,6 +7,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import Business, FactChange
 from app.services.hours import now_in_town
+from app.services.validate import check_fact
 
 # Facts an owner (or a suggested edit) may change. Name, address and category come from the
 # registry and change only through an admin.
@@ -14,6 +15,42 @@ EDITABLE = {"description", "phone", "website", "booking_url", "hours", "hours_no
             "hours_exceptions", "owner_content", "deals", "attributes", "tags", "social",
             "payment", "price_level", "seasonal", "status"}
 ADMIN_ONLY = {"name", "address", "category", "subcategory", "geo"}
+
+
+# Keys that name an account. They're kept in the database and never sent to the public.
+ACCOUNT_KEYS = {"edited_by"}
+
+
+def without_accounts(value):
+    """A copy of a fact with account IDs taken out, at any depth."""
+    if isinstance(value, dict):
+        return {k: without_accounts(v) for k, v in value.items() if k not in ACCOUNT_KEYS}
+    if isinstance(value, list):
+        return [without_accounts(v) for v in value]
+    return value
+
+
+# Facts an owner can vouch for with "Still correct". Registry facts are left to admins.
+CONFIRMABLE = ("description", "phone", "website", "booking_url", "hours", "hours_note")
+
+
+def confirm_facts(db: Session, business: Business, *, by: str, source: str) -> list[str]:
+    """Record that facts were checked and haven't changed. Returns the fields newly confirmed."""
+    data = copy.deepcopy(business.data)
+    today = now_in_town().strftime("%Y-%m-%d")
+    latest = fact_sources(data)
+    fields = [f for f in CONFIRMABLE
+              if data.get(f) not in (None, "", {}) and latest.get(f) != {"source": source, "as_of": today}]
+    if not fields:
+        return []
+    for field in fields:
+        db.add(FactChange(business_id=business.id, field=field, old_value=data[field], new_value=data[field],
+                          changed_by=by, source=source))
+    data.setdefault("sources", []).append({"fields": fields, "source": source, "as_of": today})
+    data["last_updated"] = today
+    business.data = data
+    flag_modified(business, "data")
+    return fields
 
 
 def _get(d: dict, path: str):
@@ -27,7 +64,11 @@ def _get(d: dict, path: str):
 def _set(d: dict, path: str, value) -> None:
     parts = path.split(".")
     for part in parts[:-1]:
-        d = d.setdefault(part, {})
+        if d.get(part) is None:
+            d[part] = {}
+        d = d[part]
+        if not isinstance(d, dict):
+            raise ValueError(f"'{path}' can't be changed this way")
     d[parts[-1]] = value
 
 
@@ -49,6 +90,9 @@ def apply_changes(db: Session, business: Business, changes: dict, *, by: str | N
         db.add(FactChange(business_id=business.id, field=path, old_value=old, new_value=value,
                           changed_by=by, source=source))
         changed.append(top)
+    # Check the finished value, so a change to one part (such as "hours.mon") is checked too.
+    for field in set(changed):
+        check_fact(field, data.get(field))
     if changed:
         fields = sorted(set(changed))
         data.setdefault("sources", []).append({"fields": fields, "source": source, "as_of": today})
