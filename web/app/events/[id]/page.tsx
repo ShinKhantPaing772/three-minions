@@ -139,7 +139,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         </section>
       )}
 
-      <EventComments key={e.id} id={e.id} initial={comments} />
+      <EventComments key={e.id} id={e.id} initial={comments} organizer={e.organizer} />
     </article>
   );
 }
