@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { PostActions, ReportReply } from "@/components/PostActions";
+import { PostActions } from "@/components/PostActions";
+import { ReplyThread, type BoardReply } from "@/components/ReplyThread";
 import { serverApiIfFound } from "@/lib/api";
 import { clip, pageMeta } from "@/lib/site";
 
-type Reply = { id: string; author: string; text: string; created: string; parent_reply_id?: string | null };
 type Full = { id: string; title: string; body: string; author: string; created: string; neighbourhood?: string;
-  reaction_counts: Record<string, number>; replies: Reply[] };
+  reaction_counts: Record<string, number>; replies: BoardReply[] };
 
 const load = (id: string) => serverApiIfFound<Full>(`/board/${id}`);
 
@@ -21,6 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
   const p = await load((await params).id);
   if (!p) notFound();
+  const count = p.replies.filter((r) => !r.deleted).length;
   return (
     <article className="mx-auto max-w-2xl space-y-8">
       <header className="rise space-y-3 border-b border-line pb-6">
@@ -31,15 +32,8 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       <p className="lede whitespace-pre-line">{p.body}</p>
       <PostActions id={p.id} title={p.title} counts={p.reaction_counts} />
       <section className="space-y-2 border-t border-line pt-8">
-        <h2 className="section-title">{p.replies.length} {p.replies.length === 1 ? "reply" : "replies"}</h2>
-        <div className="divide-y divide-line">
-          {p.replies.map((r) => (
-            <div key={r.id} className={`py-4 text-sm ${r.parent_reply_id ? "ml-3 border-l border-edge pl-4 sm:ml-8" : ""}`}>
-              <p>{r.text}</p>
-              <p className="meta mt-1">{r.author} · {r.created?.replace("T", " ")} · <ReportReply replyId={r.id} /></p>
-            </div>
-          ))}
-        </div>
+        <h2 className="section-title">{count} {count === 1 ? "reply" : "replies"}</h2>
+        <ReplyThread postId={p.id} replies={p.replies} />
       </section>
     </article>
   );

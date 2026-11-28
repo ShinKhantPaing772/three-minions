@@ -59,14 +59,29 @@ def get_post(post_id: str, viewer: User | None = Depends(optional_user), db: Ses
     if p is None or (p.status != "approved" and not is_admin(viewer)
                      and (viewer is None or viewer.id != p.author_user_id)):
         raise HTTPException(404, "No post with that id")
-    replies = db.scalars(select(Reply).where(Reply.post_id == post_id, Reply.status == "visible")).all()
+    rows = db.scalars(select(Reply).where(Reply.post_id == post_id, Reply.status.in_(("visible", "deleted")))).all()
+    replies = [r for r in rows if r.status == "visible"]
+    # A deleted reply stays as an empty placeholder only while others in its thread still answer it.
+    answered = {r.data.get("parent_reply_id") for r in replies}
+    gone = [r for r in rows if r.status == "deleted" and r.id in answered]
     names = _names(db, {p.author_user_id} | {r.data.get("author_user_id") for r in replies} - {None})
     out = _post_out(p, names)
-    out["replies"] = sorted(({"id": r.id, "parent_reply_id": r.data.get("parent_reply_id"),
-                              "author": names.get(r.data.get("author_user_id"), "A neighbour"),
-                              "text": r.data.get("text"), "created": r.data.get("created")} for r in replies),
+    out["replies"] = sorted([*({"id": r.id, "parent_reply_id": r.data.get("parent_reply_id"),
+                                "depth": r.data.get("depth") or (2 if r.data.get("parent_reply_id") else 1),
+                                "author": names.get(r.data.get("author_user_id"), "A neighbour"),
+                                "text": r.data.get("text"), "created": r.data.get("created"),
+                                "edited": r.data.get("edited"), "deleted": False} for r in replies),
+                             *({"id": r.id, "parent_reply_id": None, "depth": 1, "author": None, "text": None,
+                                "created": r.data.get("created"), "edited": None, "deleted": True} for r in gone)],
                             key=lambda r: r["created"] or "")
     return out
+
+
+@router.get("/{post_id}/replies/mine")
+def my_replies(post_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """Ids of the viewer's own visible replies on a post, so the page can offer Edit. Ids only, no user data."""
+    rows = db.scalars(select(Reply).where(Reply.post_id == post_id, Reply.status == "visible")).all()
+    return {"reply_ids": [r.id for r in rows if r.data.get("author_user_id") == user.id]}
 
 
 class PostIn(BaseModel):
@@ -98,6 +113,10 @@ class ReplyIn(BaseModel):
     parent_reply_id: str | None = Field(None, max_length=64)
 
 
+class ReplyEditIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+
+
 @router.post("/{post_id}/replies", status_code=201)
 def reply(post_id: str, body: ReplyIn, request: Request, user: User = Depends(require_signed_in),
           db: Session = Depends(get_db)):
@@ -105,13 +124,47 @@ def reply(post_id: str, body: ReplyIn, request: Request, user: User = Depends(re
     p = db.get(BoardPost, post_id)
     if p is None or p.status != "approved":
         raise HTTPException(404, "No post with that id")
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(422, "Write something before you reply")
+    parent_id, depth = None, 1
+    if body.parent_reply_id:
+        parent = db.get(Reply, body.parent_reply_id)
+        if parent is None or parent.post_id != post_id or parent.status != "visible":
+            raise HTTPException(422, "The reply you're answering isn't on this post")
+        # Threads go two levels deep. Answering a second-level reply joins the same thread.
+        parent_id = parent.data.get("parent_reply_id") or parent.id
+        depth = 2
     rid = f"rep_{secrets.token_hex(4)}"
     db.add(Reply(id=rid, post_id=post_id, status="visible", data={
-        "id": rid, "post_id": post_id, "parent_reply_id": body.parent_reply_id, "author_user_id": user.id,
-        "created": now_in_town().strftime("%Y-%m-%dT%H:%M"), "text": body.text.strip(), "status": "visible"}))
+        "id": rid, "post_id": post_id, "parent_reply_id": parent_id, "depth": depth, "author_user_id": user.id,
+        "created": now_in_town().strftime("%Y-%m-%dT%H:%M"), "text": text, "status": "visible", "edited": None}))
     p.data = {**p.data, "reply_count": (p.data.get("reply_count") or 0) + 1}
     db.commit()
-    return {"id": rid}
+    return {"id": rid, "parent_reply_id": parent_id, "depth": depth}
+
+
+@router.patch("/replies/{reply_id}")
+def edit_reply(reply_id: str, body: ReplyEditIn, request: Request, user: User = Depends(require_signed_in),
+               db: Session = Depends(get_db)):
+    """Authors can fix their own visible replies. Old text is kept for admins; reports keep their own snapshot."""
+    limit(request, "reply_edit", 30, 3600)
+    r = db.get(Reply, reply_id)
+    if r is None or r.status in ("removed", "deleted"):
+        raise HTTPException(404, "No reply with that id")
+    if r.data.get("author_user_id") != user.id:
+        raise HTTPException(403, "You can only edit your own replies")
+    if r.status != "visible":
+        raise HTTPException(409, "This reply is waiting for review and can't be edited")
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(422, "A reply can't be empty")
+    now = now_in_town().strftime("%Y-%m-%dT%H:%M")
+    if text != r.data.get("text"):
+        history = [*(r.data.get("history") or []), {"text": r.data.get("text"), "until": now}]
+        r.data = {**r.data, "text": text, "edited": now, "history": history}
+        db.commit()
+    return {"id": r.id, "text": r.data.get("text"), "edited": r.data.get("edited")}
 
 
 @router.post("/{post_id}/reactions/{kind}")
@@ -130,6 +183,27 @@ def react(post_id: str, kind: str, user: User = Depends(require_signed_in), db: 
         p.data = {**p.data, "reaction_counts": counts}
         db.commit()
     return p.data["reaction_counts"]
+
+
+@router.delete("/replies/{reply_id}")
+def delete_reply(reply_id: str, request: Request, user: User = Depends(require_signed_in),
+                 db: Session = Depends(get_db)):
+    """Authors can delete their own replies. The text is wiped; a report already filed keeps its own snapshot."""
+    limit(request, "reply_delete", 30, 3600)
+    r = db.get(Reply, reply_id)
+    if r is None or r.status in ("removed", "deleted"):
+        raise HTTPException(404, "No reply with that id")
+    if r.data.get("author_user_id") != user.id:
+        raise HTTPException(403, "You can only delete your own replies")
+    was_visible = r.status == "visible"
+    r.status = "deleted"
+    r.data = {**r.data, "status": "deleted", "text": None, "history": [],
+              "deleted": now_in_town().strftime("%Y-%m-%dT%H:%M")}
+    p = db.get(BoardPost, r.post_id)
+    if p is not None and was_visible:
+        p.data = {**p.data, "reply_count": max((p.data.get("reply_count") or 1) - 1, 0)}
+    db.commit()
+    return {"id": r.id, "status": "deleted"}
 
 
 class ReportIn(BaseModel):
