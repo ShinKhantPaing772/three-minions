@@ -11,7 +11,7 @@ import { FIELD_NAMES as EVENT_FIELDS, when } from "@/lib/events";
 
 type Change = { field: string; old: unknown; new: unknown };
 type Item = { id: string; kind: string; submitted: string; submitted_by?: string | null; action?: string; urgent?: boolean;
-  event_id?: string; event_title?: string; preview?: Change[]; edited_to?: string; submitted_by_name: string; details?: string; title?: string;
+  event_id?: string; event_title?: string; suggested?: boolean; preview?: Change[]; edited_to?: string; submitted_by_name: string; details?: string; title?: string;
   business_id?: string; business_name?: string; proposed?: Record<string, unknown>; field?: string; snapshot?: string;
   reasons?: Record<string, number>; hold_reason?: string; warning?: string };
 
@@ -64,7 +64,8 @@ function eventValue(field: string, v: unknown, organizers: Record<string, string
   if ((field === "starts" || field === "ends") && typeof v === "string") return when(v);
   if (field === "tickets" && Array.isArray(v)) return (v as { name: string; price: number }[]).map((t) => `${t.name}: $${t.price}`).join(", ");
   if (field === "organizer" && typeof v === "object") {
-    const o = v as { kind: string; id: string };
+    const o = v as { kind: string; id: string; name?: string };
+    if (o.kind === "community") return `${o.name} (not a listed business or group)`;
     return organizers[`${o.kind}:${o.id}`] ?? `${o.kind}: ${o.id}`;
   }
   return field === "event_status" || field === "attendance_mode" ? String(v).replace(/_/g, " ") : String(v);
@@ -93,7 +94,7 @@ function Card({ it, onDone, organizers }: { it: Item; onDone: (id: string, msg: 
   return (
     <li className="card space-y-3">
       <p className="flex flex-wrap gap-2">
-        <span className="tag tag-blue">{change?.tag ?? KIND_LABEL[it.kind] ?? it.kind}</span>
+        <span className="tag tag-blue">{it.suggested ? "Suggested event" : change?.tag ?? KIND_LABEL[it.kind] ?? it.kind}</span>
         {it.urgent && <span className="tag tag-red">Urgent</span>}
         {it.hold_reason && <span className="tag tag-yellow">held: {it.hold_reason.replace(/_/g, " ")}</span>}
       </p>
@@ -138,6 +139,7 @@ function Card({ it, onDone, organizers }: { it: Item; onDone: (id: string, msg: 
           ))}
         </dl>
       )}
+      {it.suggested && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">Sent by someone who may not run this organizer. Check with the organizer before publishing, and look for private addresses or links you don&apos;t recognize.</p>}
       {change?.note && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">{change.note}</p>}
       {it.kind === "event" && !it.action && <Link href={`/events/new?request=${it.id}`} className="btn btn-secondary">Create the event</Link>}
       {!change && RECORD_ONLY[it.kind] && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">{RECORD_ONLY[it.kind]}</p>}

@@ -23,7 +23,11 @@ export default function EditEvent() {
   const load = useCallback(() => {
     setError(null);
     Promise.all([api<Managed>(`/events/${id}/manage`), api<{ types: string[]; organizers: Organizer[] }>("/event-organizers")])
-      .then(([page, choices]) => setData({ page, ...choices })).catch((e) => setError(e.message));
+      .then(([page, choices]) => {
+        const o = page.event.organizer;
+        const organizers = o.kind === "community" ? [{ kind: o.kind, id: o.id, name: o.name ?? "Someone else" }, ...choices.organizers] : choices.organizers;
+        setData({ page, ...choices, organizers });
+      }).catch((e) => setError(e.message));
   }, [id]);
   useEffect(() => { if (token) load(); }, [token, load]);
 

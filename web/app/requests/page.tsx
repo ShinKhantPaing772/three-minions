@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 
 type Req = { id: string; kind: string; status: string; submitted: string; decided?: string | null; details?: string | null;
-  business?: { id: string; name: string } | null; reason?: string | null; action?: string; event_id?: string; event_title?: string };
+  business?: { id: string; name: string } | null; reason?: string | null; action?: string; event_id?: string; event_title?: string; suggested?: boolean };
 
 const EVENT_KINDS: Record<string, string> = { create: "New event", edit: "Event edit", cancel: "Event cancellation",
   postpone: "Event postponement", remove: "Event removal", request: "Event request" };
@@ -62,7 +62,7 @@ export default function MyRequests() {
               const [label, colour] = outcome(r);
               return (
                 <li key={r.id} className="card space-y-2">
-                  <div className="flex flex-wrap gap-2"><span className={`tag ${colour}`}>{label}</span><span className="tag tag-plain">{(r.action && EVENT_KINDS[r.action]) || KINDS[r.kind] || r.kind.replace(/_/g, " ")}</span></div>
+                  <div className="flex flex-wrap gap-2"><span className={`tag ${colour}`}>{label}</span><span className="tag tag-plain">{(r.suggested ? "Event suggestion" : r.action && EVENT_KINDS[r.action]) || KINDS[r.kind] || r.kind.replace(/_/g, " ")}</span></div>
                   {r.event_title && (
                     <h2 className="card-title">{(r.action ? r.status === "approved" && r.action !== "remove" : !(r.status === "approved" && r.kind === "removal_request"))
                       ? <Link href={`/events/${r.event_id}`} className="link">{r.event_title}</Link> : r.event_title}</h2>

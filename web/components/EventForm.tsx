@@ -21,16 +21,19 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
 }
 
 /** One form for adding and editing. The server checks everything again. */
-export function EventForm({ initial, types, organizers, repeats, submitLabel, onSubmit }: {
+export function EventForm({ initial, types, organizers, repeats, suggesting, submitLabel, onSubmit }: {
   initial: Fields; types: string[]; organizers: Organizer[]; repeats?: boolean; submitLabel: string;
+  /** A suggestion: nothing is pre-chosen as organizer, and it can be someone who isn't listed. */
+  suggesting?: boolean;
   onSubmit: (event: Fields) => Promise<void>;
 }) {
-  const [f, setF] = useState<Fields>(() => (initial.organizer.id || !organizers.length ? initial : { ...initial, organizer: organizers[0] }));
+  const [f, setF] = useState<Fields>(() => (initial.organizer.id || suggesting || !organizers.length ? initial : { ...initial, organizer: organizers[0] }));
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setF((now) => ({ ...now, [key]: value }));
   const online = f.attendance_mode !== "in_person";
+  const other = f.organizer.kind === "community";
 
   return (
     <form className="card space-y-5 sm:p-8" onSubmit={async (e) => {
@@ -41,7 +44,8 @@ export function EventForm({ initial, types, organizers, repeats, submitLabel, on
       sending.current = true;
       setBusy(true);
       try {
-        await onSubmit({ ...f, organizer: { kind: f.organizer.kind, id: f.organizer.id }, ends: orNull(f.ends),
+        const { kind, id, name } = f.organizer;
+        await onSubmit({ ...f, organizer: kind === "community" ? { kind, id, name: name?.trim() } : { kind, id }, ends: orNull(f.ends),
           location_text: orNull(f.location_text), online_url: orNull(f.online_url), age_range: orNull(f.age_range),
           rsvp_url: orNull(f.rsvp_url), tickets: f.is_free ? [] : f.tickets });
       } catch (err) {
@@ -56,8 +60,10 @@ export function EventForm({ initial, types, organizers, repeats, submitLabel, on
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id="ev-organizer" label="Organized by">
-          <select id="ev-organizer" required className="field" value={`${f.organizer.kind}:${f.organizer.id}`}
-            onChange={(e) => { const [kind, id] = e.target.value.split(":"); set("organizer", { kind, id }); }}>
+          <select id="ev-organizer" required className="field" value={f.organizer.kind ? `${f.organizer.kind}:${f.organizer.id}` : ""}
+            onChange={(e) => { const [kind, id] = e.target.value.split(":"); set("organizer", { kind: kind ?? "", id: id ?? "" }); }}>
+            {suggesting && <option value="" disabled>Choose…</option>}
+            {suggesting && <option value="community:community">Someone else (type their name)</option>}
             {organizers.map((o) => <option key={`${o.kind}:${o.id}`} value={`${o.kind}:${o.id}`}>{o.name}</option>)}
           </select>
         </Field>
@@ -67,6 +73,12 @@ export function EventForm({ initial, types, organizers, repeats, submitLabel, on
           </select>
         </Field>
       </div>
+      {other && (
+        <Field id="ev-organizer-name" label="Who is organizing it?" hint="A group or street name works well. This appears publicly, so only use a person's name if they're happy with that.">
+          <input id="ev-organizer-name" required minLength={3} maxLength={80} className="field" value={f.organizer.name ?? ""}
+            onChange={(e) => set("organizer", { ...f.organizer, name: e.target.value })} />
+        </Field>
+      )}
       <Field id="ev-description" label="Description">
         <textarea id="ev-description" rows={5} maxLength={2000} className="field" value={f.description} onChange={(e) => set("description", e.target.value)} />
       </Field>
@@ -87,7 +99,7 @@ export function EventForm({ initial, types, organizers, repeats, submitLabel, on
         </select>
       </Field>
       {f.attendance_mode !== "online" && (
-        <Field id="ev-place" label="Place">
+        <Field id="ev-place" label="Place" hint={suggesting ? "This appears publicly. Don't give a private home address unless the people there agree." : undefined}>
           <input id="ev-place" required maxLength={200} className="field" value={f.location_text ?? ""} onChange={(e) => set("location_text", e.target.value)} />
         </Field>
       )}

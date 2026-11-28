@@ -120,6 +120,10 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
       <EventManage id={e.id} organizer={e.organizer} status={e.event_status} repeats={!!e.recurrence} />
 
+      {e.history?.some((h) => h.what === "created" && h.source === "resident") && (
+        <p className="meta">This listing came from a resident&apos;s suggestion, and an admin checked it before publishing.</p>
+      )}
+
       {changes.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-medium text-ink">Changes to this listing</h2>

@@ -15,7 +15,7 @@ export type Change = { at: string; what: string; source: string; changed: string
 export type Unavailable = { id: string; unavailable: "review" | "removed" };
 export type Organizer = { kind: string; id: string; name: string };
 export type EventForm = { title: string; type: string; description: string; starts: string | null; ends: string | null;
-  attendance_mode: string; location_text: string | null; online_url: string | null; organizer: { kind: string; id: string };
+  attendance_mode: string; location_text: string | null; online_url: string | null; organizer: { kind: string; id: string; name?: string | null };
   is_free: boolean; tickets: { name: string; price: number }[]; age_range: string | null; rsvp_url: string | null; capacity: number | null };
 export type Comment = { id: string; parent_id: string | null; removed: boolean; author: string | null; text: string | null;
   created: string; edited: string | null; mine: boolean; helpful: number; not_helpful: number; my_reaction: "helpful" | "not_helpful" | null };
