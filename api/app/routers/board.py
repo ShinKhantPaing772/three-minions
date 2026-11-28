@@ -249,7 +249,7 @@ def report_reply(reply_id: str, body: ReportIn, request: Request, user: User = D
                  db: Session = Depends(get_db)):
     limit(request, "report", 20, 3600)
     r = db.get(Reply, reply_id)
-    if r is None:
+    if r is None or r.status in ("removed", "deleted"):
         raise HTTPException(404, "No reply with that id")
     if body.reason == "personal_info":
         r.status = "hidden_pending_review"  # hide at once: personal details shouldn't wait for an admin
