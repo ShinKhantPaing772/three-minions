@@ -183,8 +183,28 @@ def check_organizer(db: Session, organizer: dict) -> None:
         raise HTTPException(422, "No organizer with that id")
 
 
-def differences(e: dict, fields: dict) -> dict:
+def venue_name(db: Session, e: dict) -> str | None:
+    """The name of the place or business an event is linked to, if it is linked to one."""
+    venue = e.get("venue") or {}
+    if venue.get("kind") == "business":
+        business = db.get(Business, venue.get("id"))
+        return business.name if business else None
+    town = db.get(Record, ("town", "town"))
+    places = town.data.get("places", []) if town and venue.get("kind") == "place" else []
+    return next((p["name"] for p in places if p["id"] == venue.get("id")), None)
+
+
+def with_place(e: dict, place: str | None) -> dict:
+    """Many events say where they are only through the venue link. For editing, the venue's
+    name stands in as the typed place, so leaving it alone keeps the link."""
+    if e.get("location_text") or e.get("attendance_mode") == "online":
+        return e
+    return {**e, "location_text": place}
+
+
+def differences(e: dict, fields: dict, place: str | None = None) -> dict:
     """Only what really changes. Compared in the form's shape, so a saved-unchanged form changes nothing."""
+    e = with_place(e, place)
     before = as_form(e)
     after = as_form({**e, **fields})
     return {k: fields[k] for k in EDITABLE if before[k] != after[k]}
@@ -218,9 +238,10 @@ def save(record: Record, data: dict, what: str, source: str, changes: list[dict]
     flag_modified(record, "data")
 
 
-def apply_edit(record: Record, changes: dict, source: str) -> None:
+def apply_edit(record: Record, changes: dict, source: str, place: str | None = None) -> None:
     data = copy.deepcopy(record.data)
-    log = [{"field": k, "old": data.get(k), "new": v} for k, v in changes.items()]
+    was = with_place(data, place)
+    log = [{"field": k, "old": was.get(k), "new": v} for k, v in changes.items()]
     moved = "starts" in changes and data.get("starts") and changes["starts"] != data["starts"]
     if moved:
         data["previous_starts"] = [*(data.get("previous_starts") or []), data["starts"]]
@@ -271,7 +292,7 @@ def decide_change(db: Session, item: ReviewItem, approve: bool) -> str:
             if (record.data.get("version") or 0) != d.get("base_version"):
                 raise HTTPException(409, "This event has changed since the edit was sent. "
                                          "Reject it and ask the organizer to send it again.")
-            apply_edit(record, d["proposed"], "organizer")
+            apply_edit(record, d["proposed"], "organizer", venue_name(db, record.data))
         return "Changes applied" if approve else "Changes not applied"
 
     data = copy.deepcopy(record.data)

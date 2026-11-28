@@ -57,11 +57,12 @@ def queue(status: str = Query("pending", max_length=16), kind: str | None = Quer
         # Events that arrived already waiting, as two in the seed did.
         for r in db.scalars(select(Record).where(Record.collection == "events")).all():
             if r.data.get("moderation_status") == "pending":
+                shown = event_rules.with_place(r.data, event_rules.venue_name(db, r.data))
                 items.append({"id": f"event:{r.id}", "kind": "event", "status": "pending", "submitted": r.data.get("starts"),
                               "submitted_by": None, "action": "publish", "event_title": r.data.get("title"),
                               "details": r.data.get("description"), "submitted_by_name": "The events listing",
-                              "preview": [{"field": k, "old": None, "new": r.data.get(k)}
-                                          for k in ("starts", "ends", "location_text", "organizer") if r.data.get(k)]})
+                              "preview": [{"field": k, "old": None, "new": shown[k]}
+                                          for k in ("starts", "ends", "location_text", "organizer") if shown.get(k)]})
     names = {u.id: u.display_name for u in db.scalars(select(User).where(
         User.id.in_({i["submitted_by"] for i in items if i.get("submitted_by")}))).all()}
     for i in items:

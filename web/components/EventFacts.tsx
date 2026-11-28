@@ -1,6 +1,8 @@
+import Link from "next/link";
+
 import { Icon } from "@/components/Icon";
 import { addDays, townToday } from "@/lib/eventRange";
-import { sameDay, timeOnly, type Ev } from "@/lib/events";
+import { placeName, sameDay, timeOnly, type Ev } from "@/lib/events";
 
 const dayName = (iso: string, long = true) => new Date(iso).toLocaleDateString("en-CA",
   { weekday: long ? "long" : "short", month: long ? "long" : "short", day: "numeric", timeZone: "America/Toronto" });
@@ -36,6 +38,12 @@ export function EventFacts({ event: e, ended, organizer }: { event: Ev; ended: b
   const notOn = e.event_status === "cancelled" || e.event_status === "postponed";
   const oneDay = !e.ends || sameDay(e.starts, e.ends);
   const online = e.attendance_mode === "online";
+  const place = placeName(e);
+  // The venue's own details, when the event is linked to one and isn't online only.
+  const venue = !online && e.venue?.name ? e.venue : null;
+  const venuePage = venue?.kind === "business" ? `/businesses/${venue.id}` : null;
+  // A typed place can differ from the venue's name. A street that only repeats the name adds nothing.
+  const street = venue?.street && !e.location_text && venue.street !== venue.name ? venue.street : null;
 
   return (
     <dl className="grid gap-3 sm:grid-cols-2">
@@ -55,7 +63,11 @@ export function EventFacts({ event: e, ended, organizer }: { event: Ev; ended: b
         </span>
       </Fact>
       <Fact icon="pin" label="Where">
-        <span className={big}>{e.location_text || (online ? "Online" : "Place not listed")}</span>
+        <span className={big}>
+          {venuePage && !e.location_text ? <Link href={venuePage} className="underline decoration-edge underline-offset-4 hover:decoration-ink">{place}</Link> : place ?? (online ? "Online" : "Place not listed")}
+        </span>
+        {street && <span className="block text-base text-muted">{street}</span>}
+        {venuePage && !!e.location_text && <span className="block text-base"><Link href={venuePage} className="link">{venue!.name}</Link></span>}
         {e.attendance_mode === "mixed" && <span className="block text-base">In person or online</span>}
       </Fact>
       <Fact icon="ticket" label="Cost">

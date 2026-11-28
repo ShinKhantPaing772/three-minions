@@ -367,3 +367,46 @@ def test_the_calendar_includes_past_days_repeats_and_hides_hidden_events(client)
     assert not [d for d in client.get(span).json() if d["id"] == eid]
     for bad in ("from=2026-01-01&to=2026-12-31", "from=2026-12-02&to=2026-12-01", "from=soon&to=later"):
         assert client.get(f"{API}/events/calendar?{bad}").status_code == 422
+
+
+def venue_only(client):
+    """A listed seed event that says where it is only through its venue link, and doesn't repeat."""
+    for e in client.get(f"{API}/events").json():
+        if e["venue"] and not e["location_text"] and e["attendance_mode"] == "in_person" and not e["recurrence"]:
+            return e
+    raise AssertionError("no such event in the seed")
+
+
+def test_every_linked_venue_is_named_with_its_street(client):
+    linked = [e for e in client.get(f"{API}/events?include_past=true").json() if e["venue"]]
+    assert linked and all(e["venue"]["name"] and e["venue"]["street"] for e in linked)
+
+
+def test_editing_something_else_keeps_the_venue(client):
+    admin = who(client)["admin"]
+    e = venue_only(client)
+    managed = client.get(f"{API}/events/{e['id']}/manage", headers=admin).json()
+    assert managed["event"]["location_text"] == e["venue"]["name"]  # the form isn't left blank
+    body = {**managed["event"], "description": "A new description."}
+    r = client.put(f"{API}/events/{e['id']}", headers=admin, json={"event": body, "base_version": managed["version"]})
+    assert r.status_code == 200, r.text
+    after = client.get(f"{API}/events/{e['id']}").json()
+    assert after["venue"] == e["venue"] and after["location_text"] is None
+    assert after["history"][-1]["changed"] == ["description"]
+
+
+def test_changing_the_place_drops_the_old_venue_and_remembers_it(client):
+    admin = who(client)["admin"]
+    e = venue_only(client)
+    managed = client.get(f"{API}/events/{e['id']}/manage", headers=admin).json()
+    body = {**managed["event"], "location_text": "59 Market Square"}
+    r = client.put(f"{API}/events/{e['id']}", headers=admin, json={"event": body, "base_version": managed["version"]})
+    assert r.status_code == 200, r.text
+    after = client.get(f"{API}/events/{e['id']}").json()
+    assert after["venue"] is None and after["location_text"] == "59 Market Square"
+    assert after["history"][-1]["earlier"]["location_text"] == e["venue"]["name"]
+
+
+def test_waiting_seed_events_show_the_admin_where_they_are(client):
+    waiting = [i for i in queue(client, who(client)["admin"]) if i["id"].startswith("event:")]
+    assert all(any(c["field"] == "location_text" and c["new"] for c in i["preview"]) for i in waiting)

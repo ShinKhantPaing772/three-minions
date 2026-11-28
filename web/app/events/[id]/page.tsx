@@ -10,7 +10,7 @@ import { Icon } from "@/components/Icon";
 import { ShareEvent } from "@/components/ShareEvent";
 import { serverApi, serverApiIfFound } from "@/lib/api";
 import { dateTime } from "@/lib/format";
-import { FIELD_NAMES, hasEnded, longWhen, repeats, STATUS, when, type Comment, type Ev, type Unavailable } from "@/lib/events";
+import { FIELD_NAMES, hasEnded, longWhen, placeName, repeats, STATUS, type Comment, type Ev, type Unavailable, when } from "@/lib/events";
 import { clip, pageMeta, SITE_URL } from "@/lib/site";
 
 const load = (id: string) => serverApiIfFound<Ev | Unavailable>(`/events/${encodeURIComponent(id)}`);
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if ("unavailable" in e) return { title: "Event unavailable", robots: { index: false } };
   const state = STATUS[e.event_status] ? `${STATUS[e.event_status]}. ` : "";
   return pageMeta({ title: e.title, path: `/events/${e.id}`, type: "article",
-    description: clip(`${state}${longWhen(e.starts)}${e.location_text ? `, ${e.location_text}` : ""}. ${e.description ?? ""}`) });
+    description: clip(`${state}${longWhen(e.starts)}${placeName(e) ? `, ${placeName(e)}` : ""}. ${e.description ?? ""}`) });
 }
 
 const SCHEMA_STATUS: Record<string, string> = { scheduled: "EventScheduled", cancelled: "EventCancelled", postponed: "EventPostponed",
@@ -31,8 +31,11 @@ const SCHEMA_MODE: Record<string, string> = { in_person: "OfflineEventAttendance
 /** schema.org data, built only from what the event record says. */
 function jsonLd(e: Ev) {
   const online = e.online_url ? { "@type": "VirtualLocation", url: e.online_url } : null;
-  const place = e.location_text && e.attendance_mode !== "online"
-    ? { "@type": "Place", name: e.venue?.name ?? e.location_text, address: `${e.location_text}, Fergie, ON` } : null;
+  const street = e.venue?.street;
+  const place = placeName(e) && e.attendance_mode !== "online"
+    ? { "@type": "Place", name: e.venue?.name ?? e.location_text,
+        address: e.location_text ? `${e.location_text}, Fergie, ON`
+          : { "@type": "PostalAddress", streetAddress: street ?? undefined, addressLocality: "Fergie", addressRegion: "ON", addressCountry: "CA" } } : null;
   const where = [place, online].filter(Boolean);
   return {
     "@context": "https://schema.org", "@type": "Event", name: e.title, url: `${SITE_URL}/events/${e.id}`,

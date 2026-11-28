@@ -24,7 +24,16 @@ def _names(db: Session) -> dict:
     names |= {("group", r.id): r.data.get("name") for r in db.scalars(select(Record).where(Record.collection == "groups"))}
     names |= {("business", b.id): b.name for b in db.scalars(select(Business))}
     names[("town", "fergie")] = "Town of Fergie"
+    # Streets, for venues. These are the same addresses the town map and the directory show.
+    places = town.data.get("places", []) if town else []
+    names |= {("street", "place", p["id"]): (p.get("address") or {}).get("street") for p in places}
+    names |= {("street", "business", b.id): (b.data.get("address") or {}).get("street") for b in db.scalars(select(Business))}
     return names
+
+
+def _venue(names: dict, ref: dict | None) -> dict | None:
+    out = _ref(names, ref)
+    return out and {**out, "street": names.get(("street", out.get("kind"), out.get("id")))}
 
 
 def _ref(names: dict, ref: dict | None) -> dict | None:
@@ -37,7 +46,7 @@ def _event_out(e: dict, names: dict) -> dict:
     return {k: e.get(k) for k in ("id", "title", "type", "starts", "ends", "location_text", "description", "is_free",
                                    "tickets", "event_status", "previous_starts", "rsvp_url", "online_url", "attendance_mode",
                                    "age_range", "recurrence", "capacity", "last_updated")} | {
-        "venue": _ref(names, e.get("venue")), "organizer": _ref(names, e.get("organizer"))}
+        "venue": _venue(names, e.get("venue")), "organizer": _ref(names, e.get("organizer"))}
 
 
 def _dated(e: dict, now: datetime) -> tuple[dict, bool]:
@@ -155,7 +164,7 @@ def _managed(db: Session, user: User, event_id: str) -> Record:
 def manage(event_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
     record = _managed(db, user, event_id)
     data = record.data
-    return {"id": event_id, "event": ev.as_form(data), "version": data.get("version") or 0,
+    return {"id": event_id, "event": ev.as_form(ev.with_place(data, ev.venue_name(db, data))), "version": data.get("version") or 0,
             "event_status": data.get("event_status"), "repeats": bool(data.get("recurrence")),
             "hidden": (data.get("hidden") or {}).get("state"),
             "waiting": [i.data["action"] for i in ev.pending_items(db, event_id)]}
@@ -225,18 +234,19 @@ def edit(event_id: str, body: EditIn, request: Request, user: User = Depends(req
         raise HTTPException(409, "This event is hidden while it's reviewed")
     if (record.data.get("version") or 0) != body.base_version:
         raise HTTPException(409, "This event changed while you were editing. Reload and try again.")
-    changes = ev.differences(record.data, fields)
+    place = ev.venue_name(db, record.data)
+    changes = ev.differences(record.data, fields, place)
     if not changes:
         raise HTTPException(422, "Nothing has changed")
     ev.check_series(record.data, changes)
     if is_admin(user):
-        ev.apply_edit(record, changes, "admin")
+        ev.apply_edit(record, changes, "admin", place)
         db.commit()
         return {"status": "live", "id": event_id}
     if any(i.data["action"] == "edit" for i in ev.pending_items(db, event_id)):
         raise HTTPException(409, "An edit to this event is already waiting for review")
     _queue(db, user, "edit", event_id, record.data["title"], record.data["organizer"], "Changes to an event",
-           proposed=changes, before={k: record.data.get(k) for k in changes}, base_version=body.base_version)
+           proposed=changes, before={k: ev.with_place(record.data, place).get(k) for k in changes}, base_version=body.base_version)
     db.commit()
     return {"status": "pending", "id": event_id,
             "message": "Thanks. Your changes will appear once an admin approves them. The event stays as it is until then."}

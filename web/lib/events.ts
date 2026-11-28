@@ -1,4 +1,5 @@
 export type Ref = { kind: string; id: string; name?: string | null } | null;
+export type Venue = (NonNullable<Ref> & { street?: string | null }) | null;
 export type Ev = {
   id: string; title: string; type?: string; starts: string; ends?: string | null; location_text?: string | null; description?: string | null;
   is_free?: boolean; tickets?: { name: string; price: number; currency: string; availability?: string }[] | null;
@@ -7,7 +8,7 @@ export type Ev = {
   capacity?: number | null; last_updated?: string | null; history?: Change[];
   /** Upcoming dates. A repeating event has several; `starts` is the next one. */
   dates?: { starts: string; ends?: string | null }[];
-  venue: Ref; organizer: Ref;
+  venue: Venue; organizer: Ref;
 };
 export type Change = { at: string; what: string; source: string; changed: string[]; earlier: Record<string, string | null> };
 /** What the API returns for a shared link to a hidden event: why it's gone, and nothing else. */
@@ -49,3 +50,8 @@ export function repeats(e: Ev): { rule: string; skips: string | null } | null {
   if (!rule) return null;
   return { rule: r.until ? `${rule} until ${plainDate(r.until)}` : rule, skips: r.except?.length ? `Not on ${r.except.map(plainDate).join(", ")}` : null };
 }
+
+/** Where to say an event is: the typed place, or else the venue it's linked to. Null when
+ *  it's online only or nothing is on record. */
+export const placeName = (e: Pick<Ev, "location_text" | "venue" | "attendance_mode">): string | null =>
+  e.location_text || (e.attendance_mode === "online" ? null : e.venue?.name || null);
