@@ -152,6 +152,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
           <p className="empty">Nothing is listed for this choice. <Link href="/events" className="link">See all upcoming events</Link>.</p>
         )}
         <Pagination label="Pages of events" page={page} last={lastPage} href={(n) => link({ page: String(n) })} />
+        <p className="meta">Listed by date, then start time, then name. Nobody can pay to be listed higher.</p>
         {when === "all" && <p className="meta">Repeating events appear once, at their next date. Dates are listed up to about a year ahead.</p>}
       </section>
     </div>

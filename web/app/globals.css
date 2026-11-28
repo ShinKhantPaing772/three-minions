@@ -151,4 +151,6 @@
 @media print {
   header, nav, footer { display: none !important; }
   body { background: #fff; color: #000; }
+  /* The week sheet starts at the top of the paper, to fit on as few pages as it can. */
+  main:has(.week-sheet) { padding-top: 0 !important; padding-bottom: 0 !important; }
 }

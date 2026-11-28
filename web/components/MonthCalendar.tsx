@@ -4,7 +4,7 @@ import { Icon } from "@/components/Icon";
 import { addDays, printDay } from "@/lib/eventRange";
 import { timeOnly } from "@/lib/events";
 
-export type CalendarItem = { id: string; title: string; day: string; starts: string; event_status: string; is_free: boolean };
+export type CalendarItem = { id: string; title: string; day: string; starts: string; event_status: string; is_free: boolean; ended: boolean };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SHOWN = 2;
@@ -48,6 +48,7 @@ export function WeekCalendar({ today, items, chosen, dayHref, weekHref, openHref
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Link href={weekHref} className="link text-sm">List this week</Link>
+          <Link href="/events/week-sheet" className="link text-sm">Print this week</Link>
           <Link scroll={false} href={openHref} aria-expanded={false} className="btn btn-secondary">
             <span aria-hidden="true" className="rotate-90"><Icon name="arrow" size={14} /></span>Show full month
           </Link>
@@ -69,8 +70,8 @@ export function WeekCalendar({ today, items, chosen, dayHref, weekHref, openHref
                 <ul className="min-w-0 flex-1 space-y-1.5">
                   {list.map((i) => (
                     <li key={`${i.id}-${i.starts}`}>
-                      <Link href={`/events/${i.id}`} className="block rounded-md bg-bone px-2 py-1.5 text-sm leading-snug text-ink transition-colors hover:bg-blue-wash lg:px-1.5 lg:text-xs">
-                        <span className="block text-muted">{timeOnly(i.starts).replace(":00", "")}</span>
+                      <Link href={`/events/${i.id}`} className={`block rounded-md px-2 py-1.5 text-sm leading-snug transition-colors hover:bg-blue-wash lg:px-1.5 lg:text-xs ${i.ended ? "border border-dashed border-edge text-muted" : "bg-bone text-ink"}`}>
+                        <span className="block text-muted">{timeOnly(i.starts).replace(":00", "")}{i.ended && <span className="font-semibold"> · Ended</span>}</span>
                         <span className={`block break-words font-medium ${NOT_ON.includes(i.event_status) ? "line-through" : ""}`}>{i.title}</span>
                         {NOT_ON.includes(i.event_status) && <span className="sr-only">, {i.event_status}</span>}
                       </Link>
@@ -82,7 +83,7 @@ export function WeekCalendar({ today, items, chosen, dayHref, weekHref, openHref
           );
         })}
       </ol>
-      <p className="meta px-1 pt-2">Choose an event to open it, or a date to list that day below. Crossed-out events are cancelled or postponed.</p>
+      <p className="meta px-1 pt-2">Each day shows everything, earliest first. Choose an event to open it, or a date to list that day below. Crossed-out events are cancelled or postponed.</p>
     </section>
   );
 }
@@ -127,7 +128,8 @@ export function MonthCalendar({ month, today, items, chosen, firstMonth, lastMon
       </div>
       <ol className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-line bg-line">
         {days.map((day) => {
-          const list = on(day);
+          // Sorting keeps the time order, and moves what has finished today behind what hasn't.
+          const list = day === today ? [...on(day)].sort((a, b) => Number(a.ended) - Number(b.ended)) : on(day);
           const outside = !day.startsWith(month);
           const past = day < today;
           const thisWeek = day >= today && day <= weekEnd;
@@ -144,7 +146,7 @@ export function MonthCalendar({ month, today, items, chosen, firstMonth, lastMon
                 {list.slice(0, SHOWN).map((i) => (
                   <span key={`${i.id}-${i.starts}`} className={`block rounded px-1 py-0.5 text-xs leading-tight ${past ? "text-muted" : thisWeek ? "bg-surface text-ink" : "bg-bone text-ink"}`}>
                     <span className={`line-clamp-2 ${NOT_ON.includes(i.event_status) ? "line-through" : ""}`}>
-                      <span className="text-muted">{timeOnly(i.starts).replace(":00", "")} </span>{i.title}
+                      <span className="text-muted">{day === today && i.ended ? "Ended · " : ""}{timeOnly(i.starts).replace(":00", "")} </span>{i.title}
                     </span>
                   </span>
                 ))}
@@ -161,7 +163,7 @@ export function MonthCalendar({ month, today, items, chosen, firstMonth, lastMon
           );
         })}
       </ol>
-      <p className="meta px-1 pt-2">Choose a day to list its events below. Blue is the next seven days. Greyed days have passed. Crossed-out events are cancelled or postponed.</p>
+      <p className="meta px-1 pt-2">A day shows two events, earliest first (today puts finished ones last). Choose a day to list them all below. Blue is the next seven days. Greyed days have passed. Crossed-out events are cancelled or postponed.</p>
     </section>
   );
 }
