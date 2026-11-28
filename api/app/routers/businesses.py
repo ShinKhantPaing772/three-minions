@@ -1,3 +1,4 @@
+import random
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -61,10 +62,17 @@ def search_businesses(
     open: bool = False,
     limit: int = Query(30, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    order: str = Query("name", pattern="^(name|shuffle)$"),
+    seed: int = Query(0, ge=0, le=2**31),
     viewer: User | None = Depends(optional_user),
     db: Session = Depends(get_db),
 ):
+    """`order=shuffle` gives every business the same chance of being near the top. The same seed gives the
+    same order, so the pages of one browse never repeat or skip a business. A search still puts its best
+    matches first; only equally good matches are shuffled."""
     rows = db.scalars(select(Business).order_by(Business.name)).all()
+    if order == "shuffle":
+        random.Random(seed).shuffle(rows)
     if category:
         rows = [b for b in rows if b.category == category]
     if open:
@@ -72,7 +80,8 @@ def search_businesses(
     if q and q.strip():
         terms = _tokens(q)
         scored = [(s, b) for b in rows if (s := _score(b.data, terms))]
-        rows = [b for _, b in sorted(scored, key=lambda x: (-x[0], x[1].name))]
+        tiebreak = (lambda b: 0) if order == "shuffle" else (lambda b: b.name)  # sorted() keeps the shuffle for ties
+        rows = [b for _, b in sorted(scored, key=lambda x: (-x[0], tiebreak(x[1])))]
     total = len(rows)
     return {"total": total, "items": [public_business(b) for b in rows[offset:offset + limit]]}
 

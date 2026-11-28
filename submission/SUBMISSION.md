@@ -36,7 +36,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - API (FastAPI + SQLAlchemy): [`api/app/`](../api/app). Routers are in [`api/app/routers/`](../api/app/routers), and role checks are in [`api/app/core/security.py`](../api/app/core/security.py).
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
-- Tests: [`api/tests/`](../api/tests). 122 tests cover roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, open-now and server restarts.
+- Tests: [`api/tests/`](../api/tests). 125 tests cover roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, open-now and server restarts.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
@@ -151,7 +151,7 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 - Without consent we keep the event but drop the visitor, session and user IDs.
 - Owners' account IDs never appear on public pages. We found that public business data was including the editor's account ID inside owner-written messages, removed it, and added a test that scans public responses for account IDs.
 
-**5. Fair to every business.** The directory is ordered by relevance and then by name. Nothing is paid placement, and paying for extras never moves a listing.
+**5. Fair to every business.** Browsing the directory shows businesses in a new random order on each visit, so a name starting with "A" doesn't always win the top spot. The order stays the same across the pages of one visit, so nothing repeats or goes missing. A search puts its best matches first and shuffles only equally good ones. Nothing is paid placement, and paying for extras or claiming a page never moves a listing.
 
 **Hard calls we made**
 - **Hiding a reply on one report.** A reply reported as sharing someone's personal information is hidden at once, before an admin sees it. The seed plants a reply naming "the yellow house at the end of River Road". We chose protecting the person over keeping the reply visible. The cost is that one false report can hide a fair reply until an admin restores it.
