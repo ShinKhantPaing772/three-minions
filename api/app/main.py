@@ -1,0 +1,23 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.routers import admin, auth, board, businesses, claims, insights, owner, town
+
+app = FastAPI(title="Fergie Portal API", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+for r in (admin, auth, board, businesses, claims, insights, owner, town):
+    app.include_router(r.router, prefix="/api/v1")
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}

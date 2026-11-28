@@ -1,0 +1,105 @@
+"""C3: claim a business, edit it, report a mistake, see a fact's history."""
+import secrets
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.security import is_admin, is_verified_owner, optional_user, require_signed_in
+from app.db import get_db
+from app.models import Business, FactChange, ReviewItem, User
+from app.services.facts import apply_changes, fact_sources
+from app.services.hours import now_in_town
+from app.services.ratelimit import limit
+
+router = APIRouter(tags=["claims"])
+
+
+def _business(db: Session, business_id: str) -> Business:
+    b = db.get(Business, business_id)
+    if b is None:
+        raise HTTPException(404, "No business with that id")
+    return b
+
+
+def _queue(db: Session, kind: str, business_id: str, by: str | None, details: str, **extra) -> ReviewItem:
+    item = ReviewItem(id=f"rq_{secrets.token_hex(4)}", kind=kind, status="pending", business_id=business_id,
+                      submitted_by=by, submitted=now_in_town().strftime("%Y-%m-%dT%H:%M"),
+                      data={"details": details, **extra})
+    db.add(item)
+    db.commit()
+    return item
+
+
+class ClaimIn(BaseModel):
+    details: str = Field(min_length=10, max_length=1000, description="How an admin can confirm you own it")
+
+
+@router.post("/businesses/{business_id}/claim", status_code=202)
+def claim(business_id: str, body: ClaimIn, request: Request,
+          user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    limit(request, "claim", 5, 3600)
+    _business(db, business_id)
+    if is_verified_owner(db, user, business_id):
+        raise HTTPException(409, "You already own this business")
+    dupe = db.scalar(select(ReviewItem).where(ReviewItem.kind == "claim", ReviewItem.status == "pending",
+                                              ReviewItem.business_id == business_id,
+                                              ReviewItem.submitted_by == user.id))
+    if dupe:
+        raise HTTPException(409, "Your claim is already waiting for review")
+    item = _queue(db, "claim", business_id, user.id, body.details.strip())
+    return {"status": "pending", "queue_id": item.id,
+            "message": "Thanks. An admin will check your claim before you can edit this page."}
+
+
+class EditIn(BaseModel):
+    changes: dict = Field(description='{"field" or "field.sub": new value}', max_length=20)
+    note: str | None = Field(None, max_length=500)
+
+
+@router.patch("/businesses/{business_id}")
+def edit_business(business_id: str, body: EditIn, request: Request,
+                  user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """A verified owner's edits to their own business go live now. Everyone else's wait for review."""
+    limit(request, "edit", 30, 3600)
+    b = _business(db, business_id)
+    if is_verified_owner(db, user, business_id) or is_admin(user):
+        source = "verified owner" if not is_admin(user) else "admin"
+        try:
+            changed = apply_changes(db, b, body.changes, by=user.id, source=source,
+                                    allow_admin_fields=is_admin(user))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        db.commit()
+        return {"status": "live", "changed": changed}
+    item = _queue(db, "edit", business_id, user.id, (body.note or "Suggested edit").strip(), proposed=body.changes)
+    return {"status": "pending", "queue_id": item.id, "message": "Thanks. An admin will review your suggestion."}
+
+
+class FlagIn(BaseModel):
+    field: str | None = Field(None, max_length=64)
+    details: str = Field(min_length=5, max_length=1000)
+    removal: bool = False
+
+
+@router.post("/businesses/{business_id}/flag", status_code=202)
+def flag(business_id: str, body: FlagIn, request: Request,
+         user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    """Anyone, signed in or not, can report a wrong fact or ask for a listing to come down."""
+    limit(request, "flag", 10, 3600)
+    _business(db, business_id)
+    kind = "removal_request" if body.removal else "correction_flag"
+    item = _queue(db, kind, business_id, user.id if user else None, body.details.strip(), field=body.field)
+    return {"status": "pending", "queue_id": item.id, "message": "Thanks. An admin will look at this."}
+
+
+@router.get("/businesses/{business_id}/facts")
+def facts(business_id: str, db: Session = Depends(get_db)):
+    """Where each fact came from, and every change to it (who is shown as a role, not a person)."""
+    b = _business(db, business_id)
+    changes = db.scalars(select(FactChange).where(FactChange.business_id == business_id)
+                         .order_by(FactChange.changed_at.desc())).all()
+    return {"sources": fact_sources(b.data), "last_updated": b.data.get("last_updated"),
+            "history": [{"field": c.field, "old": c.old_value, "new": c.new_value, "source": c.source,
+                         "changed_at": c.changed_at.isoformat() if c.changed_at else None} for c in changes]}
