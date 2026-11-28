@@ -11,7 +11,9 @@ export type Business = {
 };
 export type Category = { id: string; name: string; count: number };
 export type Notice = { id: string; kind: string; severity: string; issued: string; expires?: string | null; resolved?: string | null;
-  street?: string | null; neighbourhood?: string | null; text: string; source: string };
+  street?: string | null; neighbourhood?: string | null; text: string; source: string; edited?: string | null; starts?: string | null;
+  state?: "active" | "upcoming" | "resolved" | "expired";
+  location?: { lat: number; lon: number; basis: "street" | "neighbourhood" } | null };
 export type Gap = { key: string; label: string; example_queries: string[]; visitors: number; searches: number;
   zero_result_share: number; weekly_visitors: number[]; trend: string; out_of_town_share: number;
   closest_businesses: { id: string; name: string }[] };
