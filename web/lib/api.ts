@@ -55,11 +55,27 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+/** For detail pages: null means the record doesn't exist. An outage still throws, so it isn't reported as "not found". */
+export async function serverApiIfFound<T>(path: string): Promise<T | null> {
+  try {
+    return await serverApi<T>(path);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
 /** Server-side call for public pages (no user token), so crawlers and link previews see real content. */
 export async function serverApi<T>(path: string): Promise<T> {
   const base = process.env.API_URL ?? API_URL;
   const res = await fetch(`${base}/api/v1${path}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`API ${path} failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, `API ${path} failed (${res.status})`);
   return res.json() as Promise<T>;
 }
 

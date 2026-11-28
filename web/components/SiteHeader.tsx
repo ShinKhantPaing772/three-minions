@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { setSession } from "@/lib/api";
 
@@ -18,31 +18,44 @@ const NAV = [
 export function SiteHeader() {
   const { session } = useSession();
   const router = useRouter();
+  const path = usePathname();
+  const item = (href: string, label: string) => {
+    const here = path === href || path.startsWith(`${href}/`) || (href === "/directory" && path.startsWith("/businesses"));
+    return (
+      <Link key={href} href={href} aria-current={here ? "page" : undefined}
+        className={`nav-link whitespace-nowrap py-2 text-sm transition-colors ${here ? "text-ink" : "text-muted hover:text-ink"}`}>
+        {label}
+      </Link>
+    );
+  };
   return (
-    <header className="border-b border-black/10 dark:border-white/10">
+    <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur print:hidden">
       {session?.user.is_demo && (
-        <div className="bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100 text-xs px-4 py-1 text-center">
+        <div className="bg-yellow-wash px-4 py-1 text-center text-xs text-yellow-ink">
           You&apos;re using the demo {session.user.display_name.replace("Demo ", "").toLowerCase()} account.
         </div>
       )}
-      <nav className="mx-auto max-w-5xl flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-        <Link href="/" className="font-semibold mr-2">Fergie</Link>
-        {NAV.map((n) => (
-          <Link key={n.href} href={n.href} className="text-sm hover:underline">{n.label}</Link>
-        ))}
-        <span className="ml-auto flex items-center gap-3 text-sm">
-          {session ? (
-            <>
-              {session.user.is_admin && <Link href="/admin/queue" className="hover:underline">Review queue</Link>}
-              {session.user.owned_businesses.length > 0 && <Link href="/owner" className="hover:underline">My business</Link>}
-              <span className="opacity-70">{session.user.display_name}</span>
-              <button className="underline" onClick={() => { setSession(null); router.push("/"); }}>Sign out</button>
-            </>
-          ) : (
-            <Link href="/login" className="hover:underline">Sign in</Link>
-          )}
-        </span>
-      </nav>
+      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+        <div className="flex min-h-14 items-center justify-between gap-4">
+          <Link href="/" className="font-serif text-2xl tracking-tight text-ink">Fergie</Link>
+          <div className="flex min-w-0 items-center gap-4 text-sm">
+            {session ? (
+              <>
+                <span className="hidden truncate text-muted sm:inline">{session.user.display_name}</span>
+                <button className="link whitespace-nowrap" onClick={() => { setSession(null); router.push("/"); }}>Sign out</button>
+              </>
+            ) : (
+              <Link href="/login" className="btn btn-secondary">Sign in</Link>
+            )}
+          </div>
+        </div>
+        {/* One row that scrolls sideways on narrow screens. */}
+        <nav aria-label="Main" className="-mx-4 flex gap-6 overflow-x-auto px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]">
+          {NAV.map((n) => item(n.href, n.label))}
+          {session?.user.is_admin && item("/admin/queue", "Review queue")}
+          {!!session?.user.owned_businesses.length && item("/owner", "My business")}
+        </nav>
+      </div>
     </header>
   );
 }

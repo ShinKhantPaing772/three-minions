@@ -2,7 +2,7 @@
 
 export function PrintButton() {
   return (
-    <button onClick={() => window.print()} className="print:hidden rounded-md border px-4 py-2 text-sm">
+    <button onClick={() => window.print()} className="btn btn-secondary print:hidden">
       Print this page
     </button>
   );

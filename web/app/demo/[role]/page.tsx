@@ -31,13 +31,13 @@ function DemoSignIn() {
 
   if (error) {
     return (
-      <div className="space-y-2">
+      <div className="empty mx-auto max-w-md space-y-4 text-center">
         <p role="alert">{error}</p>
-        <Link href="/login" className="underline">Go to the sign-in page</Link>
+        <Link href="/login" className="btn btn-secondary">Go to the sign-in page</Link>
       </div>
     );
   }
-  return <p className="opacity-70">Signing in to the demo {role} account…</p>;
+  return <p className="meta text-center">Signing in to the demo {role} account…</p>;
 }
 
 export default function DemoPage() {

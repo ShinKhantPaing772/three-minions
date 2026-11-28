@@ -15,7 +15,7 @@ export default function SignupPage() {
 
   return (
     <form
-      className="mx-auto max-w-sm space-y-2 py-6"
+      className="rise card mx-auto max-w-sm space-y-3 sm:p-8"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -30,20 +30,26 @@ export default function SignupPage() {
         }
       }}
     >
-      <h1 className="text-2xl font-semibold mb-4">Create an account</h1>
-      <label htmlFor="name" className="block text-sm">Name shown on your posts</label>
-      <input id="name" required minLength={2} maxLength={60} value={name} onChange={(e) => setName(e.target.value)}
-        className="w-full rounded-md border border-black/15 dark:border-white/20 bg-transparent px-3 py-2 text-sm" />
-      <label htmlFor="email" className="block text-sm">Email</label>
-      <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-        className="w-full rounded-md border border-black/15 dark:border-white/20 bg-transparent px-3 py-2 text-sm" />
-      <label htmlFor="password" className="block text-sm">Password (8 characters or more)</label>
-      <input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)}
-        className="w-full rounded-md border border-black/15 dark:border-white/20 bg-transparent px-3 py-2 text-sm" />
-      <button disabled={busy} className="w-full rounded-md bg-foreground text-background py-2 text-sm disabled:opacity-50">
+      <h1 className="page-title !mb-6">Create an account</h1>
+      <div>
+        <label htmlFor="name" className="label">Name shown on your posts</label>
+        <input id="name" required minLength={2} maxLength={60} value={name} onChange={(e) => setName(e.target.value)}
+          className="field" />
+      </div>
+      <div>
+        <label htmlFor="email" className="label">Email</label>
+        <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+          className="field" />
+      </div>
+      <div>
+        <label htmlFor="password" className="label">Password (8 characters or more)</label>
+        <input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)}
+          className="field" />
+      </div>
+      <button disabled={busy} className="btn btn-primary w-full">
         Create account
       </button>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-ink">{error}</p>}
     </form>
   );
 }

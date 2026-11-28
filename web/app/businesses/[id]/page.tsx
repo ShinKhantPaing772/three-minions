@@ -2,20 +2,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { BusinessActions } from "@/components/BusinessActions";
+import { Icon } from "@/components/Icon";
 import { OpenBadge } from "@/components/OpenBadge";
 import { Track } from "@/components/Track";
-import { serverApi } from "@/lib/api";
+import { serverApiIfFound } from "@/lib/api";
 import type { Business } from "@/lib/types";
 
 type Facts = { sources: Record<string, { source: string; as_of: string }>; last_updated?: string };
 const DAYS: [string, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 
 async function load(id: string) {
-  try {
-    return await Promise.all([serverApi<Business>(`/businesses/${id}`), serverApi<Facts>(`/businesses/${id}/facts`)]);
-  } catch {
-    return null;
-  }
+  const [b, facts] = await Promise.all([serverApiIfFound<Business>(`/businesses/${id}`), serverApiIfFound<Facts>(`/businesses/${id}/facts`)]);
+  return b && facts ? ([b, facts] as const) : null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -47,7 +45,7 @@ function jsonLd(b: Business) {
 function Source({ facts, field }: { facts: Facts; field: string }) {
   const s = facts.sources[field];
   if (!s) return null;
-  return <span className="ml-2 text-xs opacity-60">{s.source}, {s.as_of}</span>;
+  return <span className="meta mt-1 block font-normal tracking-normal">{s.source}, {s.as_of}</span>;
 }
 
 export default async function BusinessPage({ params }: { params: Promise<{ id: string }> }) {
@@ -57,55 +55,65 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   const mapUrl = b.geo ? `https://www.openstreetmap.org/?mlat=${b.geo.lat}&mlon=${b.geo.lon}#map=18/${b.geo.lat}/${b.geo.lon}` : null;
 
   return (
-    <article className="space-y-6 max-w-2xl">
+    <article className="mx-auto max-w-4xl space-y-10">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(b)).replace(/</g, "\\u003c") }} />
-      <header className="space-y-1">
-        <h1 className="text-3xl font-semibold">{b.name}</h1>
-        <p className="opacity-70">{b.subcategory} · {b.address?.neighbourhood?.replace("-", " ")}</p>
-        <OpenBadge b={b} />
-        {b.claim_status === "verified" && <p className="text-xs opacity-70">Run by a verified owner</p>}
+      <header className="rise space-y-4 border-b border-line pb-8">
+        <p className="eyebrow">{[b.subcategory, b.address?.neighbourhood?.replace("-", " ")].filter(Boolean).join(" · ")}</p>
+        <h1 className="page-title">{b.name}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <OpenBadge b={b} />
+          {b.claim_status === "verified" && <span className="tag tag-blue">Run by a verified owner</span>}
+        </div>
+        <div className="flex flex-wrap gap-2 pt-2">
+          {b.phone && <a data-contact="call" href={`tel:${b.phone}`} className="btn btn-primary"><Icon name="phone" />Call {b.phone}</a>}
+          {b.website && <a data-contact="website" href={b.website} rel="noopener" className="btn btn-secondary"><Icon name="globe" />Website</a>}
+          {b.booking_url && <a data-contact="booking" href={b.booking_url} rel="noopener" className="btn btn-secondary"><Icon name="calendar" />Book</a>}
+          {mapUrl && <a data-contact="directions" href={mapUrl} rel="noopener" className="btn btn-secondary"><Icon name="pin" />Map</a>}
+        </div>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        {b.phone && <a data-contact="call" href={`tel:${b.phone}`} className="rounded-md bg-foreground text-background px-4 py-2 text-sm">Call {b.phone}</a>}
-        {b.website && <a data-contact="website" href={b.website} rel="noopener" className="rounded-md border px-4 py-2 text-sm">Website</a>}
-        {b.booking_url && <a data-contact="booking" href={b.booking_url} rel="noopener" className="rounded-md border px-4 py-2 text-sm">Book</a>}
-        {mapUrl && <a data-contact="directions" href={mapUrl} rel="noopener" className="rounded-md border px-4 py-2 text-sm">Map</a>}
+      <div className="grid items-start gap-4 md:grid-cols-5">
+        <div className="space-y-4 md:col-span-3">
+          {b.description && <div className="card"><p>{b.description}</p><Source facts={facts} field="description" /></div>}
+          {b.owner_content?.text && (
+            <blockquote className="card bg-bone">
+              <p className="font-serif text-xl leading-snug tracking-tight text-ink">{b.owner_content.text}</p>
+              <footer className="meta mt-3">From the owner, {b.owner_content.edited}</footer>
+            </blockquote>
+          )}
+          <section className="card space-y-2 text-sm">
+            <h2 className="section-title">Where</h2>
+            <p>{b.address?.street}, Fergie</p>
+            <Source facts={facts} field="address" />
+            {b.payment?.length ? <p>Pays with: {b.payment.join(", ")}</p> : null}
+          </section>
+        </div>
+
+        <section className="card space-y-3 md:col-span-2">
+          <div>
+            <h2 className="section-title">Hours</h2>
+            <Source facts={facts} field="hours" />
+          </div>
+          {b.hours_note && <p className="text-sm">{b.hours_note}</p>}
+          {b.today.note && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm font-medium text-yellow-ink">Today: {b.today.note}</p>}
+          {b.hours ? (
+            <table className="w-full text-sm tabular-nums">
+              <tbody className="divide-y divide-line">
+                {DAYS.map(([d, label]) => (
+                  <tr key={d} className={d === b.today.day ? "font-semibold text-ink" : ""}>
+                    <th scope="row" className="py-1.5 pr-3 text-left font-[inherit]">{label}</th>
+                    <td className="py-1.5 text-right">{b.hours?.[d]?.length ? b.hours[d].map(([o, c]) => `${o}–${c}`).join(", ") : "Closed"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="text-sm text-muted">Hours not known.</p>}
+        </section>
       </div>
 
-      {b.description && <p>{b.description}<Source facts={facts} field="description" /></p>}
-      {b.owner_content?.text && (
-        <blockquote className="border-l-4 pl-4 text-sm">
-          <p>{b.owner_content.text}</p>
-          <footer className="text-xs opacity-60 mt-1">From the owner, {b.owner_content.edited}</footer>
-        </blockquote>
-      )}
-
-      <section>
-        <h2 className="font-semibold">Hours<Source facts={facts} field="hours" /></h2>
-        {b.hours_note && <p className="text-sm">{b.hours_note}</p>}
-        {b.today.note && <p className="text-sm font-medium">Today: {b.today.note}</p>}
-        <table className="mt-2 text-sm">
-          <tbody>
-            {DAYS.map(([d, label]) => (
-              <tr key={d} className={d === b.today.day ? "font-semibold" : ""}>
-                <td className="pr-6">{label}</td>
-                <td>{b.hours?.[d]?.length ? b.hours[d].map(([o, c]) => `${o}–${c}`).join(", ") : "Closed"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <section className="text-sm space-y-1">
-        <h2 className="font-semibold">Where</h2>
-        <p>{b.address?.street}, Fergie<Source facts={facts} field="address" /></p>
-        {b.payment?.length ? <p>Pays with: {b.payment.join(", ")}</p> : null}
-      </section>
-
-      <p className="text-xs opacity-60">Last updated {facts.last_updated ?? b.last_updated}. Every fact shows where it came from.</p>
       <Track event="page_view" businessId={b.id} />
       <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} />
+      <p className="meta">Last updated {facts.last_updated ?? b.last_updated}. Every fact shows where it came from.</p>
     </article>
   );
 }

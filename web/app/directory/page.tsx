@@ -3,8 +3,11 @@ import Link from "next/link";
 
 import { serverApi } from "@/lib/api";
 import type { Business, Category } from "@/lib/types";
+import { Icon } from "@/components/Icon";
+import { PageHeader } from "@/components/PageHeader";
 import { OpenBadge } from "@/components/OpenBadge";
 import { Track } from "@/components/Track";
+import { SearchBox } from "@/components/SearchBox";
 
 export const metadata: Metadata = { title: "Directory", description: "Every business in Fergie: search, browse, see who's open." };
 
@@ -28,41 +31,41 @@ export default async function Directory({ searchParams }: { searchParams: Promis
   };
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Directory</h1>
+    <div className="space-y-8">
+      <PageHeader eyebrow="Local businesses" title="Directory" />
       <Track event="search" query={sp.q} results={res.total} />
-      <form className="flex gap-2 max-w-xl">
-        <label htmlFor="q" className="sr-only">Search</label>
-        <input id="q" name="q" defaultValue={sp.q} placeholder="What are you looking for?"
-          className="flex-1 min-w-0 rounded-md border border-black/15 dark:border-white/20 bg-transparent px-3 py-2" />
+      <form className="flex max-w-xl gap-2">
+        {/* The key resets the field when the address changes, for example after "browse everything". */}
+        <SearchBox key={sp.q ?? ""} defaultValue={sp.q} placeholder="What are you looking for?" />
         {sp.category && <input type="hidden" name="category" value={sp.category} />}
-        <button className="rounded-md bg-foreground text-background px-4">Search</button>
+        <button className="btn btn-primary"><Icon name="search" />Search</button>
       </form>
-      <div className="flex flex-wrap gap-2 text-sm">
-        <Link href={link({ open: sp.open ? undefined : "1" })}
-          className={`rounded-full border px-3 py-1 ${sp.open ? "bg-green-100 dark:bg-green-900/40 border-green-600" : "border-black/15 dark:border-white/20"}`}>
-          Open now
+      <div className="flex flex-wrap gap-2">
+        <Link href={link({ open: sp.open ? undefined : "1" })} aria-current={sp.open ? "true" : undefined}
+          className={sp.open ? "chip border-green-ink bg-green-wash font-medium text-green-ink hover:bg-green-wash" : "chip"}>
+          <span className={`size-1.5 rounded-full ${sp.open ? "bg-green-ink" : "bg-edge"}`} />Open now
         </Link>
         {cats.map((c) => (
           <Link key={c.id} href={link({ category: sp.category === c.id ? undefined : c.id })}
-            className={`rounded-full border px-3 py-1 ${sp.category === c.id ? "bg-foreground text-background" : "border-black/15 dark:border-white/20"}`}>
+            aria-current={sp.category === c.id ? "true" : undefined}
+            className={`chip ${sp.category === c.id ? "chip-on" : ""}`}>
             {c.name} <span className="opacity-60">{c.count}</span>
           </Link>
         ))}
       </div>
-      <p className="text-sm opacity-70">{res.total} {res.total === 1 ? "business" : "businesses"}</p>
+      <p className="eyebrow">{res.total} {res.total === 1 ? "business" : "businesses"}</p>
       {res.total === 0 && (
-        <p className="rounded-md border border-dashed p-4 text-sm">
+        <p className="empty">
           Nothing in Fergie matches yet. We count searches like this to show the town what&apos;s missing.
-          Try a broader word, or <Link href="/directory" className="underline">browse everything</Link>.
+          Try a broader word, or <Link href="/directory" className="link">browse everything</Link>.
         </p>
       )}
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {res.items.map((b) => (
-          <li key={b.id} className="rounded-lg border border-black/10 dark:border-white/15 p-4">
-            <Link href={`/businesses/${b.id}`} className="font-medium hover:underline">{b.name}</Link>
-            <p className="text-xs opacity-70">{b.subcategory} · {b.address?.neighbourhood?.replace("-", " ")}</p>
-            <p className="text-sm mt-1 line-clamp-2">{b.description}</p>
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {res.items.map((b, i) => (
+          <li key={b.id} className="card card-hover rise flex flex-col items-start gap-2" style={{ "--index": Math.min(i, 6) } as React.CSSProperties}>
+            <h2 className="card-title"><Link href={`/businesses/${b.id}`} className="card-link">{b.name}</Link></h2>
+            <p className="meta capitalize">{[b.subcategory, b.address?.neighbourhood?.replace("-", " ")].filter(Boolean).join(" · ")}</p>
+            <p className="line-clamp-2 flex-1 text-sm">{b.description}</p>
             <OpenBadge b={b} />
           </li>
         ))}

@@ -10,7 +10,6 @@ import { useSession } from "./useSession";
 
 type Mode = null | "claim" | "flag" | "edit";
 const EDIT_FIELDS: [string, string][] = [["description", "Description"], ["phone", "Phone"], ["website", "Website"], ["booking_url", "Booking link"], ["hours_note", "Hours note"]];
-const input = "w-full rounded-md border border-black/15 dark:border-white/20 bg-transparent px-3 py-2 text-sm";
 
 export function BusinessActions({ id, name, claimStatus }: { id: string; name: string; claimStatus: string }) {
   const { session } = useSession();
@@ -42,34 +41,34 @@ export function BusinessActions({ id, name, claimStatus }: { id: string; name: s
   }
 
   return (
-    <section className="space-y-3 border-t pt-4">
-      <div className="flex flex-wrap gap-3 text-sm">
-        <button onClick={share} className="underline">Share</button>
-        {isOwner && <button onClick={() => setMode("edit")} className="underline font-medium">Edit this page</button>}
-        {isOwner && <a href={`/businesses/${id}/sign`} className="underline">Print a window sign</a>}
-        {!isOwner && session && claimStatus !== "verified" && <button onClick={() => setMode("claim")} className="underline">I own this business</button>}
-        {!isOwner && !session && claimStatus !== "verified" && <Link href="/login" className="underline">Own this business? Sign in to claim it</Link>}
-        <button onClick={() => setMode("flag")} className="underline">Report a mistake</button>
+    <section className="space-y-4 border-t border-line pt-6">
+      <div className="flex flex-wrap gap-2">
+        <button onClick={share} className="chip">Share</button>
+        {isOwner && <button onClick={() => setMode("edit")} className="chip chip-on">Edit this page</button>}
+        {isOwner && <a href={`/businesses/${id}/sign`} className="chip">Print a window sign</a>}
+        {!isOwner && session && claimStatus !== "verified" && <button onClick={() => setMode("claim")} className="chip">I own this business</button>}
+        {!isOwner && !session && claimStatus !== "verified" && <Link href="/login" className="chip">Own this business? Sign in to claim it</Link>}
+        <button onClick={() => setMode("flag")} className="chip">Report a mistake</button>
       </div>
 
       {mode === "claim" && (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); send(`/businesses/${id}/claim`, { method: "POST", body: JSON.stringify({ details: text }) }); }}>
-          <label htmlFor="claim" className="text-sm">How can an admin confirm you own {name}?</label>
-          <textarea id="claim" required minLength={10} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className={input} />
-          <button className="rounded-md bg-foreground text-background px-4 py-2 text-sm">Send claim</button>
+        <form className="drop card space-y-3" onSubmit={(e) => { e.preventDefault(); send(`/businesses/${id}/claim`, { method: "POST", body: JSON.stringify({ details: text }) }); }}>
+          <label htmlFor="claim" className="label">How can an admin confirm you own {name}?</label>
+          <textarea id="claim" required minLength={10} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className="field" />
+          <button className="btn btn-primary">Send claim</button>
         </form>
       )}
 
       {mode === "flag" && (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); send(`/businesses/${id}/flag`, { method: "POST", body: JSON.stringify({ details: text }) }); }}>
-          <label htmlFor="flag" className="text-sm">What&apos;s wrong? (No account needed.)</label>
-          <textarea id="flag" required minLength={5} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className={input} />
-          <button className="rounded-md bg-foreground text-background px-4 py-2 text-sm">Send report</button>
+        <form className="drop card space-y-3" onSubmit={(e) => { e.preventDefault(); send(`/businesses/${id}/flag`, { method: "POST", body: JSON.stringify({ details: text }) }); }}>
+          <label htmlFor="flag" className="label">What&apos;s wrong? (No account needed.)</label>
+          <textarea id="flag" required minLength={5} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className="field" />
+          <button className="btn btn-primary">Send report</button>
         </form>
       )}
 
       {mode === "edit" && (
-        <form className="space-y-2" onSubmit={(e) => {
+        <form className="drop card space-y-3" onSubmit={(e) => {
           e.preventDefault();
           const changes = Object.fromEntries(Object.entries(fields).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
           send(`/businesses/${id}`, { method: "PATCH", body: JSON.stringify({ changes }) });
@@ -77,14 +76,14 @@ export function BusinessActions({ id, name, claimStatus }: { id: string; name: s
           <p className="text-sm">Your edits go live right away. Leave a field blank to keep it as it is.</p>
           {EDIT_FIELDS.map(([k, label]) => (
             <div key={k}>
-              <label htmlFor={`f-${k}`} className="text-sm">{label}</label>
-              <input id={`f-${k}`} value={fields[k] ?? ""} onChange={(e) => setFields({ ...fields, [k]: e.target.value })} className={input} />
+              <label htmlFor={`f-${k}`} className="label">{label}</label>
+              <input id={`f-${k}`} value={fields[k] ?? ""} onChange={(e) => setFields({ ...fields, [k]: e.target.value })} className="field" />
             </div>
           ))}
-          <button className="rounded-md bg-foreground text-background px-4 py-2 text-sm">Save changes</button>
+          <button className="btn btn-primary">Save changes</button>
         </form>
       )}
-      {msg && <p role="status" className="text-sm">{msg}</p>}
+      {msg && <p role="status" className="rounded-md border border-line bg-bone px-3 py-2 text-sm">{msg}</p>}
     </section>
   );
 }

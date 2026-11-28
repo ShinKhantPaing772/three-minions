@@ -33,47 +33,51 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto max-w-sm space-y-8 py-6">
+    <div className="rise mx-auto max-w-sm space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold">Sign in</h1>
-        <p className="text-sm opacity-70">You don&apos;t need an account to search Fergie or contact a business.</p>
+        <h1 className="page-title">Sign in</h1>
+        <p className="mt-2 text-sm text-muted">You don&apos;t need an account to search Fergie or contact a business.</p>
       </div>
 
       <section className="space-y-2" aria-labelledby="demo-heading">
-        <h2 id="demo-heading" className="text-xs uppercase tracking-wide opacity-60">Try a demo account</h2>
+        <h2 id="demo-heading" className="eyebrow">Try a demo account</h2>
         {DEMOS.map((d) => (
           <button
             key={d.role}
             disabled={busy}
             onClick={() => run(() => demoLogin(d.role))}
-            className="w-full rounded-md bg-foreground text-background px-4 py-2 text-left disabled:opacity-50"
+            className="btn btn-secondary w-full flex-col !items-start !gap-0.5 !px-4 !py-3 text-left"
           >
             <span className="block text-sm font-medium">{d.label}</span>
-            <span className="block text-xs opacity-80">{d.hint}</span>
+            <span className="block text-xs font-normal text-muted">{d.hint}</span>
           </button>
         ))}
       </section>
 
       <form
-        className="space-y-2"
+        className="card space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
           run(() => login(email, password));
         }}
       >
-        <label htmlFor="email" className="block text-sm">Email</label>
-        <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded-md border border-black/15 dark:border-white/20 bg-transparent px-3 py-2 text-sm" />
-        <label htmlFor="password" className="block text-sm">Password</label>
-        <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded-md border border-black/15 dark:border-white/20 bg-transparent px-3 py-2 text-sm" />
-        <button disabled={busy} className="w-full rounded-md border border-black/15 dark:border-white/20 py-2 text-sm">
+        <div>
+          <label htmlFor="email" className="label">Email</label>
+          <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+            className="field" />
+        </div>
+        <div>
+          <label htmlFor="password" className="label">Password</label>
+          <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
+            className="field" />
+        </div>
+        <button disabled={busy} className="btn btn-primary w-full">
           Sign in
         </button>
       </form>
 
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <p className="text-sm">New in town? <Link href="/signup" className="underline">Create an account</Link></p>
+      {error && <p role="alert" className="text-sm text-red-ink">{error}</p>}
+      <p className="text-sm">New in town? <Link href="/signup" className="link">Create an account</Link></p>
     </div>
   );
 }
