@@ -168,6 +168,9 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 
 ## Key decisions and tradeoffs
 
+- **The directory list shows 12 businesses a page**, each page with its own address, and the list beside the map shows 10. The map still draws every result. Turning pages doesn't count as another search, so it can't inflate demand in the Empty Storefront.
+- **A town map with a clear warning** (`/directory?view=map`, and on each business page). Five kinds of place each have a colour and a shape, with north at the top, straight-line distance and direction from Market Square, and a list that says the same in words. The background is OpenStreetMap, so people can get their bearings. The tradeoff is honesty: Fergie is fictional and its coordinates sit near a real town, so real streets appear under made-up places. The map says so above it. If map images don't load, it says so and offers to try again; the places and the list still work. Showing the street map means a visitor's browser requests images from OpenStreetMap's servers, which see its IP address; this happens whatever the cookie choice. The free image service has no guarantee, so a real town would use a paid or self-hosted provider.
+
 - **Every edit to a business fact is checked on the server** ([`validate.py`](../api/app/services/validate.py)). We found that one badly formed set of opening hours, which any verified owner could send, crashed the whole directory. Now it's refused, and links must be web addresses.
 - **Owners edit weekly hours day by day**, including closed days, two or more opening times and closing after midnight. Holiday and seasonal hours can't be edited in the website yet.
 - **People can follow what they asked for** at `/requests`. An admin's reason is shown only when a request is turned down, and only to the signed-in person who sent it. Reports sent without signing in can't be followed.
@@ -221,7 +224,7 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 | Next.js, React, Tailwind CSS | npm | MIT |
 | Geist, Geist Mono and Newsreader fonts | Google Fonts, served through Next.js | SIL Open Font License 1.1 |
 | qrcode (QR codes for signs and flyers) | npm | MIT |
-| Map links | OpenStreetMap (linked, not embedded) | ODbL, © OpenStreetMap contributors |
+| Map links and map background images | OpenStreetMap (images loaded by the visitor's browser, not stored) | Data ODbL, © OpenStreetMap contributors; [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) |
 
 ---
 
