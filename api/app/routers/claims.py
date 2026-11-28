@@ -107,6 +107,26 @@ def flag(business_id: str, body: FlagIn, request: Request,
     return {"status": "pending", "queue_id": item.id, "message": "Thanks. An admin will look at this."}
 
 
+@router.get("/requests/mine")
+def my_requests(user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """What the signed-in person has asked for, and what was decided. Only their own requests.
+
+    Never includes who reviewed it, anyone else's account, or the text of a reported reply.
+    An admin's reason is shown only when the request was turned down.
+    """
+    rows = db.scalars(select(ReviewItem).where(ReviewItem.submitted_by == user.id)
+                      .order_by(ReviewItem.submitted.desc())).all()
+    out = []
+    for it in rows:
+        b = db.get(Business, it.business_id) if it.business_id else None
+        turned_down = it.status in ("rejected", "kept")  # "kept": the reported reply stays up
+        out.append({"id": it.id, "kind": it.kind, "status": it.status, "submitted": it.submitted,
+                    "decided": it.data.get("decided"), "details": it.data.get("details"),
+                    "business": {"id": b.id, "name": b.name} if b else None,
+                    "reason": it.data.get("decision_reason") if turned_down else None})
+    return out
+
+
 @router.get("/businesses/{business_id}/facts")
 def facts(business_id: str, db: Session = Depends(get_db)):
     """Where each fact came from, and every change to it (who is shown as a role, not a person)."""
