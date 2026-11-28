@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { PostActions, ReportReply } from "@/components/PostActions";
 import { serverApiIfFound } from "@/lib/api";
+import { clip, pageMeta } from "@/lib/site";
 
 type Reply = { id: string; author: string; text: string; created: string; parent_reply_id?: string | null };
 type Full = { id: string; title: string; body: string; author: string; created: string; neighbourhood?: string;
@@ -13,10 +14,8 @@ const load = (id: string) => serverApiIfFound<Full>(`/board/${id}`);
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const p = await load((await params).id);
   if (!p) return { title: "Post not found" };
-  const description = p.body.slice(0, 160);
-  return { title: p.title, description,
-    openGraph: { title: p.title, description, type: "article", siteName: "Fergie community board" },
-    twitter: { card: "summary", title: p.title, description } };
+  const path = `/board/${p.id}`;
+  return pageMeta({ title: p.title, description: clip(p.body), path, type: "article", image: `${path}/opengraph-image` });
 }
 
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {

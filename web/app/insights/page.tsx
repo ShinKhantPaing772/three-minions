@@ -5,11 +5,13 @@ import { CountUp } from "@/components/CountUp";
 import { PageHeader } from "@/components/PageHeader";
 import { Spark } from "@/components/Spark";
 import { serverApi } from "@/lib/api";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "What Fergie is looking for",
   description: "Things people search for in Fergie and can't find. For anyone thinking of opening a business here.",
-};
+  path: "/insights",
+});
 
 type Gap = { key: string; label: string; example_queries: string[]; visitors: number; searches: number;
   zero_result_share: number; weekly_visitors: number[]; trend: string; out_of_town_share: number;

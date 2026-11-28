@@ -3,8 +3,9 @@ import Link from "next/link";
 
 import { PageHeader } from "@/components/PageHeader";
 import { serverApi } from "@/lib/api";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Events", description: "What's on in Fergie, and who's making it happen." };
+export const metadata: Metadata = pageMeta({ title: "Events", description: "What's on in Fergie, and who's making it happen.", path: "/events" });
 
 type Ref = { kind: string; id: string; name?: string | null } | null;
 type Ev = { id: string; title: string; starts: string; ends?: string; location_text?: string; description?: string;

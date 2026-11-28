@@ -3,8 +3,9 @@ import Link from "next/link";
 
 import { PageHeader } from "@/components/PageHeader";
 import { serverApi } from "@/lib/api";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Community board", description: "Lost and found, road closures, help offered and wanted in Fergie." };
+export const metadata: Metadata = pageMeta({ title: "Community board", description: "Lost and found, road closures, help offered and wanted in Fergie.", path: "/board" });
 
 export type Post = { id: string; kind: string; title: string; body: string; neighbourhood?: string; created: string;
   author: string; reply_count: number; reaction_counts: Record<string, number> };

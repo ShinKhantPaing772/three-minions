@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { OpenBadge } from "@/components/OpenBadge";
 import { Track } from "@/components/Track";
 import { serverApiIfFound } from "@/lib/api";
+import { clip, pageMeta } from "@/lib/site";
 import type { Business } from "@/lib/types";
 
 type Facts = { sources: Record<string, { source: string; as_of: string }>; last_updated?: string };
@@ -20,8 +21,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const data = await load((await params).id);
   if (!data) return { title: "Not found" };
   const [b] = data;
-  const description = `${b.subcategory ?? ""} in Fergie, ON. ${b.description ?? ""}`.trim();
-  return { title: b.name, description, openGraph: { title: `${b.name} · Fergie`, description, type: "website" } };
+  const path = `/businesses/${b.id}`;
+  const description = clip(`${b.subcategory ?? b.category} in Fergie, ON. ${b.description ?? ""}`);
+  return pageMeta({ title: b.name, shareTitle: `${b.name} · Fergie`, description, path, image: `${path}/opengraph-image` });
 }
 
 /** schema.org data so search engines and AI assistants can read who, where and when (Lighthouse Keeper). */

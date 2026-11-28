@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Icon } from "@/components/Icon";
 import { SearchBox } from "@/components/SearchBox";
 import { serverApi } from "@/lib/api";
+import { pageMeta } from "@/lib/site";
 import type { Category } from "@/lib/types";
 
 type Town = { name: string; nickname?: string; summary?: string; population?: number };
@@ -30,6 +32,11 @@ function MainStreet() {
 function More({ href, children }: { href: string; children: React.ReactNode }) {
   return <Link href={href} className="more inline-flex items-center gap-1.5 text-sm font-medium text-ink hover:underline">{children}<span className="nudge"><Icon name="arrow" size={14} /></span></Link>;
 }
+
+export const metadata: Metadata = {
+  ...pageMeta({ title: "Fergie", description: "Fergie's own front door: local businesses, events and the community board.", path: "/" }),
+  title: { absolute: "Fergie" },
+};
 
 export default async function Home() {
   const [town, cats, events, board] = await Promise.all([

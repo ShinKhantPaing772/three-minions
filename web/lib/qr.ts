@@ -1,6 +1,8 @@
 import QRCode from "qrcode";
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+import { SITE_URL } from "@/lib/site";
+
+export { SITE_URL };
 
 /** An SVG QR code for a path on our site, tagged so scans show up (as a group count) in insights. */
 export async function qrSvg(path: string): Promise<string> {
