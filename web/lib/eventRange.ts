@@ -1,4 +1,4 @@
-import type { Ev } from "@/lib/events";
+import { placeName, type Ev } from "@/lib/events";
 
 /** Calendar days are "YYYY-MM-DD" in Fergie. Event times carry Fergie's offset, so their first ten characters are the town's day. */
 export function townToday(now = new Date()): string {
@@ -64,4 +64,15 @@ export function listings(events: Ev[], range: Range, time: TimeOfDay = "any"): L
     return [{ event, starts: first.starts, ends: first.ends, day: startDay < range.from ? range.from : startDay, more: dates.length - 1 }];
     // The same rule for everyone: date, then start time, then name.
   }).sort((a, b) => a.day.localeCompare(b.day) || a.starts.localeCompare(b.starts) || a.event.title.localeCompare(b.event.title));
+}
+
+/** Lower case, without accents or apostrophes, so "seniors coffee" finds "Seniors' Coffee". */
+const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f'\u2019]/g, "").toLowerCase();
+
+/** Whether every word typed appears somewhere in what the event's page says about it. */
+export function matches(event: Ev, query: string): boolean {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const said = plain([event.title, event.description, event.type, placeName(event), event.venue?.street,
+    event.organizer?.name, event.attendance_mode === "online" ? "online" : "", event.is_free ? "free" : ""].filter(Boolean).join(" "));
+  return words.every((w) => said.includes(w));
 }
