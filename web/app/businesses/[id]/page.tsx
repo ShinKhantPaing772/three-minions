@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { BusinessActions } from "@/components/BusinessActions";
 import { Icon } from "@/components/Icon";
+import { AMENITIES, notOffered, offered } from "@/lib/amenities";
 import { OpenBadge } from "@/components/OpenBadge";
 import { Track } from "@/components/Track";
 import { TownMap } from "@/components/TownMap";
@@ -44,7 +45,36 @@ function jsonLd(b: Business) {
     address: { "@type": "PostalAddress", streetAddress: b.address?.street, addressLocality: b.address?.town ?? "Fergie", addressRegion: b.address?.province ?? "ON", addressCountry: "CA" },
     geo: b.geo ? { "@type": "GeoCoordinates", latitude: b.geo.lat, longitude: b.geo.lon } : undefined,
     openingHoursSpecification: spec.length ? spec : undefined,
+    // Only what the facts say: offered (true) or not offered (false). Unknown ones are left out.
+    amenityFeature: amenityFeatures(b),
   };
+}
+
+function amenityFeatures(b: Business) {
+  const list = [...offered(b.attributes).map((k) => [k, true] as const), ...notOffered(b.attributes).map((k) => [k, false] as const)]
+    .map(([k, value]) => ({ "@type": "LocationFeatureSpecification", name: AMENITIES[k].label, value }));
+  return list.length ? list : undefined;
+}
+
+/** Access, food and comfort, from the premises facts, with where they came from. Unknown ones aren't listed. */
+function Amenities({ b, facts }: { b: Business; facts: Facts }) {
+  const yes = offered(b.attributes), no = notOffered(b.attributes);
+  const note = typeof b.attributes?.wheelchair_note === "string" ? b.attributes.wheelchair_note : null;
+  if (!yes.length && !no.length && !note) return null;
+  const from = facts.sources.attributes ?? (b.attributes?.attributes_source
+    ? { source: String(b.attributes.attributes_source), as_of: String(b.attributes.attributes_as_of ?? "") } : null);
+  return (
+    <section className="card space-y-3 text-sm">
+      <div>
+        <h2 className="section-title">Access and amenities</h2>
+        {from && <span className="meta mt-1 block">{from.source}{from.as_of ? `, ${from.as_of}` : ""}</span>}
+      </div>
+      {yes.length > 0 && <ul aria-label="Offered" className="flex flex-wrap gap-2">{yes.map((k) => <li key={k} className="tag tag-green !text-sm">{AMENITIES[k].label}</li>)}</ul>}
+      {note && <p>{note}</p>}
+      {no.length > 0 && <p><span className="text-muted">Not offered: </span>{no.map((k) => AMENITIES[k].label).join(", ")}</p>}
+      <p className="meta">Anything not listed isn&apos;t known yet. Call ahead if you need to be sure.</p>
+    </section>
+  );
 }
 
 function Source({ facts, field }: { facts: Facts; field: string }) {
@@ -87,6 +117,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
               <footer className="meta mt-3">From the owner, {b.owner_content.edited}</footer>
             </blockquote>
           )}
+          <Amenities b={b} facts={facts} />
           <section className="card space-y-2 text-sm">
             <h2 className="section-title">Where</h2>
             <p>{b.address?.street}, Fergie</p>
@@ -125,7 +156,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       </div>
 
       <Track event="page_view" businessId={b.id} />
-      <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} hours={b.hours} />
+      <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} hours={b.hours} attributes={b.attributes} />
       <p className="meta">Last updated {facts.last_updated ?? b.last_updated}. Every fact shows where it came from.</p>
     </article>
   );

@@ -97,6 +97,10 @@ def apply_changes(db: Session, business: Business, changes: dict, *, by: str | N
         fields = sorted(set(changed))
         data.setdefault("sources", []).append({"fields": fields, "source": source, "as_of": today})
         data["last_updated"] = today
+        if "attributes" in fields and isinstance(data.get("attributes"), dict):
+            # The premises facts carry their own date and source, shown beside them on the page.
+            data["attributes"]["attributes_as_of"] = today
+            data["attributes"]["attributes_source"] = source
         if "owner_content" in fields and isinstance(data.get("owner_content"), dict):
             data["owner_content"]["edited"] = today
             data["owner_content"]["edited_by"] = by

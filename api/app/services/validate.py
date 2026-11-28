@@ -121,3 +121,30 @@ def check_fact(field: str, value) -> None:
             _fail(f"{field.capitalize()} has the wrong shape")
         if value is not None and len(str(value)) > 5000:
             _fail(f"{field.capitalize()} is too long")
+        if field == "attributes" and value:
+            _amenities(value)
+
+
+# The premises facts the "what's offered" picker writes, and the values each may hold. These are the
+# seed's OpenStreetMap-style values plus three the seed doesn't have (quiet hours, service in French,
+# pay what you can). Other attribute keys keep the general shape check above.
+_YN = {"yes", "no", "unknown"}
+AMENITY_VALUES = {
+    "wheelchair": _YN | {"limited"}, "toilets_wheelchair": _YN, "changing_table": _YN, "quiet_hours": _YN,
+    "service_fr": _YN, "pay_what_you_can": _YN, "organic": _YN, "indoor_seating": _YN,
+    "outdoor_seating": _YN | {"patio", "garden", "sidewalk"}, "air_conditioning": _YN,
+    "internet_access": _YN | {"wlan"}, "kid_friendly": _YN, "dog": _YN | {"leashed", "outside"},
+    "takeaway": _YN | {"only"}, "delivery": _YN, "reservation": _YN | {"recommended", "required"},
+    "second_hand": _YN | {"only"},
+}
+DIET_VALUES = _YN | {"limited"}
+
+
+def _amenities(attrs: dict) -> None:
+    for key, allowed in AMENITY_VALUES.items():
+        if key in attrs and attrs[key] is not None and attrs[key] not in allowed:
+            _fail(f"'{attrs[key]}' isn't a value for {key.replace('_', ' ')}")
+    diet = attrs.get("diet")
+    if diet is not None:
+        if not isinstance(diet, dict) or any(v not in DIET_VALUES for v in diet.values()):
+            _fail("Diet options must each be yes, limited, no or unknown")
