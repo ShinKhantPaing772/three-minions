@@ -19,3 +19,6 @@ build/
 Thumbs.db
 .idea/
 .vscode/
+
+# Personal Claude Code instructions (per teammate)
+CLAUDE.local.md
