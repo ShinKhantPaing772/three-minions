@@ -10,3 +10,12 @@ export type Business = {
   sources?: { fields: string[]; source: string; as_of: string }[];
 };
 export type Category = { id: string; name: string; count: number };
+export type Notice = { id: string; kind: string; severity: string; issued: string; expires?: string | null; resolved?: string | null;
+  street?: string | null; neighbourhood?: string | null; text: string; source: string };
+export type Gap = { key: string; label: string; example_queries: string[]; visitors: number; searches: number;
+  zero_result_share: number; weekly_visitors: number[]; trend: string; out_of_town_share: number;
+  closest_businesses: { id: string; name: string }[] };
+export type Gaps = { gaps: Gap[]; hidden_small_signals: number; min_visitors: number; searches_analysed: number;
+  period: { from: string; to: string } };
+/** A gap's address on the site. Keys are plain words separated by spaces. */
+export const gapPath = (g: { key: string }) => `/insights/${g.key.replace(/ /g, "-")}`;
