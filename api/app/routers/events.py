@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import is_admin, optional_user, require_admin, require_signed_in
+from app.core.security import is_admin, is_verified_owner, optional_user, require_admin, require_signed_in
 from app.db import get_db
 from app.models import Business, Record, Reply, ReviewItem, User
 from app.services import events as ev
@@ -39,7 +39,9 @@ def _venue(names: dict, ref: dict | None) -> dict | None:
 def _ref(names: dict, ref: dict | None) -> dict | None:
     if not ref:
         return None
-    return {**ref, "name": names.get((ref.get("kind"), ref.get("id")), "Town of Fergie" if ref.get("kind") == "town" else None)}
+    # A "community" organizer has no record of its own: its name is stored on the event.
+    fallback = "Town of Fergie" if ref.get("kind") == "town" else ref.get("name")
+    return {**ref, "name": names.get((ref.get("kind"), ref.get("id")), fallback)}
 
 
 def _event_out(e: dict, names: dict) -> dict:
@@ -92,6 +94,7 @@ def calendar(first: date = Query(alias="from"), last: date = Query(alias="to"), 
     are included, so a month looks complete. An event over several days appears on each."""
     if not 0 <= (last - first).days < MAX_CALENDAR_DAYS:
         raise HTTPException(422, f"Ask for 1 to {MAX_CALENDAR_DAYS} days")
+    now = now_in_town()
     out = []
     for e in _all(db):
         if not _public(e):
@@ -105,7 +108,8 @@ def calendar(first: date = Query(alias="from"), last: date = Query(alias="to"), 
             end = min(date.fromisoformat((d["ends"] or d["starts"])[:10]), last)
             while day <= end:
                 out.append({"id": e["id"], "title": e.get("title"), "day": day.isoformat(), "starts": d["starts"],
-                            "event_status": e.get("event_status"), "is_free": bool(e.get("is_free"))})
+                            "event_status": e.get("event_status"), "is_free": bool(e.get("is_free")),
+                            "ended": datetime.fromisoformat(d["ends"] or d["starts"]) < now})
                 day += timedelta(days=1)
     return sorted(out, key=lambda x: (x["day"], datetime.fromisoformat(x["starts"]), x["title"] or ""))
 
@@ -291,6 +295,75 @@ def restore(event_id: str, admin: User = Depends(require_admin), db: Session = D
     return {"status": "restored"}
 
 
+# ---- Reports and suggestions -----------------------------------------------
+
+class ReportIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    details: str = Field(min_length=5, max_length=1000)
+    removal: bool = False
+
+
+@router.post("/events/{event_id}/report", status_code=202)
+def report_event(event_id: str, body: ReportIn, request: Request,
+                 user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    """Anyone, signed in or not, can report a wrong detail or ask for a listing to come down.
+    Nothing changes until an admin decides."""
+    r = db.get(Record, ("events", event_id))
+    if r is None or not _public(r.data):
+        raise HTTPException(404, "No event with that id")
+    limit(request, "flag", 10, 3600)
+    item = ReviewItem(id=f"rq_{secrets.token_hex(4)}", kind="removal_request" if body.removal else "correction_flag",
+                      status="pending", business_id=None, submitted_by=user.id if user else None, submitted=ev.now_stamp(),
+                      data={"details": body.details, "event_id": event_id, "event_title": r.data.get("title")})
+    db.add(item)
+    db.commit()
+    return {"status": "pending", "message": "Thanks. An admin will look at this."}
+
+
+MAX_WAITING_SUGGESTIONS = 5
+
+
+@router.get("/event-suggestions/choices")
+def suggestion_choices(user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """Who a suggested event can be said to be organized by. All of these names are already public."""
+    businesses = db.scalars(select(Business).where(Business.status == "open").order_by(Business.name)).all()
+    groups = db.scalars(select(Record).where(Record.collection == "groups")).all()
+    return {"types": list(ev.TYPES),
+            "organizers": [{"kind": "business", "id": b.id, "name": b.name} for b in businesses]
+            + [{"kind": "group", "id": g.id, "name": g.data.get("name")} for g in sorted(groups, key=lambda g: g.data.get("name") or "")]}
+
+
+class SuggestionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event: ev.EventIn
+
+
+@router.post("/event-suggestions", status_code=202)
+def suggest_event(body: SuggestionIn, request: Request,
+                  user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """Any signed-in person can suggest an event. It always waits for an admin, and suggesting
+    it gives no right to change it later."""
+    fields = ev.as_fields(body.event)
+    ev.check_organizer(db, fields["organizer"])
+    if fields["organizer"]["kind"] == "town":
+        raise HTTPException(422, "Only the town can add its own events. Choose Someone else and say who it is.")
+    if datetime.fromisoformat(fields["ends"] or fields["starts"]) < now_in_town():
+        raise HTTPException(422, "That time has already passed")
+    waiting = [i for i in ev.pending_items(db) if i.submitted_by == user.id and i.data["action"] == "create"]
+    if any(i.data["proposed"]["title"] == fields["title"] and i.data["proposed"]["starts"] == fields["starts"] for i in waiting):
+        raise HTTPException(409, "That event is already waiting for review")
+    if len([i for i in waiting if i.data.get("suggested")]) >= MAX_WAITING_SUGGESTIONS:
+        raise HTTPException(429, "You have several suggestions waiting. Send more once an admin has checked them.")
+    limit(request, "suggestion", 5, 3600)
+    event_id = f"evt_{secrets.token_hex(4)}"
+    item = _queue(db, user, "create", event_id, fields["title"], fields["organizer"], "Suggested event",
+                  proposed=fields, suggested=True)
+    # It isn't the organizer's own request, so it isn't tied to their business.
+    item.business_id = None
+    db.commit()
+    return {"status": "pending", "id": event_id, "message": "Thanks. An admin will check your suggestion before it appears."}
+
+
 # ---- Comments --------------------------------------------------------------
 # Comments are stored as replies, so reporting and moderation work as they do on the board.
 
@@ -301,6 +374,19 @@ def _open_event(db: Session, event_id: str) -> None:
 
 
 REACTIONS = "comment_reactions"
+
+
+def _runners(db: Session, organizer: dict | None, user_ids: set[str]) -> set[str]:
+    """Which of these people run the organizer: its verified owner, or an active organizer of
+    the group. Being an admin doesn't count."""
+    kind, ident = (organizer or {}).get("kind"), (organizer or {}).get("id")
+    if kind == "business":
+        return {i for i in user_ids if is_verified_owner(db, db.get(User, i), ident)}
+    if kind == "group":
+        rows = db.scalars(select(Record).where(Record.collection == "memberships")).all()
+        return user_ids & {r.data.get("user_id") for r in rows if r.data.get("group_id") == ident
+                           and r.data.get("role") == "organiser" and r.data.get("status") == "active"}
+    return set()
 
 
 def _reactions(db: Session, comment_ids: set[str], viewer: User | None) -> dict[str, dict]:
@@ -324,15 +410,17 @@ def comments(event_id: str, viewer: User | None = Depends(optional_user), db: Se
     ids = {r.data.get("author_user_id") for r in visible} - {None}
     names = {u.id: u.display_name for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
     reactions = _reactions(db, {r.id for r in visible}, viewer)
+    runners = _runners(db, db.get(Record, ("events", event_id)).data.get("organizer"), ids)
     out = [{"id": r.id, "parent_id": r.data.get("parent_reply_id"), "removed": False,
             "author": names.get(r.data.get("author_user_id"), "A neighbour"), "text": r.data.get("text"),
             "created": r.data.get("created"), "edited": r.data.get("edited"),
+            "from_organizer": r.data.get("author_user_id") in runners,
             "mine": viewer is not None and r.data.get("author_user_id") == viewer.id, **reactions[r.id]}
            for r in visible]
     # A removed or hidden comment that has replies keeps its place, with nothing of what it said.
     needed = {c["parent_id"] for c in out if c["parent_id"]}
     out += [{"id": r.id, "parent_id": None, "removed": True, "author": None, "text": None, "created": r.data.get("created"),
-             "edited": None, "mine": False, "helpful": 0, "not_helpful": 0, "my_reaction": None}
+             "edited": None, "from_organizer": False, "mine": False, "helpful": 0, "not_helpful": 0, "my_reaction": None}
             for r in rows if r.id in needed and r.status != "visible"]
     return sorted(out, key=lambda c: (c["created"] or "", c["id"]))
 

@@ -15,6 +15,9 @@ from app.services.hours import now_in_town
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
+EVENT_REPORTS = ("correction_flag", "removal_request")  # these can be about a business or an event
+
+
 def _item_out(db: Session, it: ReviewItem) -> dict:
     d = it.data
     out = {"id": it.id, "kind": it.kind, "status": it.status, "submitted": it.submitted,
@@ -28,6 +31,10 @@ def _item_out(db: Session, it: ReviewItem) -> dict:
                 "event_title": d.get("event_title"), "proposed": None,
                 "preview": [{"field": k, "old": before.get(k), "new": v} for k, v in fields.items()
                             if d["action"] == "edit" or v not in (None, "", [])]}
+    if it.kind == "event" and d.get("suggested"):
+        out["suggested"] = True
+    if it.kind in EVENT_REPORTS and d.get("event_id"):
+        out |= {"event_id": d["event_id"], "event_title": d.get("event_title")}
     if it.kind == "reported_reply" and str(d.get("post_id", "")).startswith("evt_"):
         out["event_id"] = d["post_id"]
         reply = db.get(Reply, d.get("reply_id"))
@@ -109,6 +116,13 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
     try:
         if it.kind == "event" and it.data.get("action"):
             effect = event_rules.decide_change(db, it, approve)
+        elif it.kind in EVENT_REPORTS and it.data.get("event_id"):
+            # A mistake is fixed with the event's edit form, then marked here. A removal hides the event.
+            if approve and it.kind == "removal_request":
+                record = event_rules.get_event(db, it.data["event_id"])
+                if not record.data.get("hidden"):
+                    event_rules.take_action(record, "remove", "admin")
+                effect = "Event removed"
         elif approve and it.kind == "claim" and b:
             b.claim_status = "verified"
             b.data = {**b.data, "claim": {"status": "verified", "owner_user_id": it.submitted_by}}

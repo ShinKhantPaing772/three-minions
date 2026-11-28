@@ -77,9 +77,22 @@ def _web_address(value: str | None) -> str | None:
 
 
 class Organizer(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    kind: Literal["business", "group", "town"]
+    """A business, a group, the town, or someone else named in words ("community"), such as
+    neighbours holding a bake sale. Only admins manage a community event once it's published."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    kind: Literal["business", "group", "town", "community"]
     id: str = Field(min_length=1, max_length=80)
+    name: str | None = Field(None, max_length=80)
+
+    @model_validator(mode="after")
+    def named(self):
+        if self.kind != "community":
+            self.name = None  # known organizers are named from their own records
+        elif not self.name or len(self.name) < 3:
+            raise ValueError("Say who is organizing it")
+        else:
+            self.id = "community"
+        return self
 
 
 class Ticket(BaseModel):
@@ -158,6 +171,7 @@ def as_fields(body: EventIn) -> dict:
     """The validated form, in the shape events are stored in."""
     d = body.model_dump()
     d["starts"], d["ends"] = stored_time(body.starts), stored_time(body.ends)
+    d["organizer"] = {k: v for k, v in d["organizer"].items() if v is not None}
     d["tickets"] = [{"name": t.name, "price": int(t.price) if t.price == int(t.price) else t.price,
                      "currency": "CAD", "availability": "in_stock"} for t in body.tickets]
     if body.attendance_mode == "online":
@@ -177,6 +191,8 @@ def as_form(e: dict) -> dict:
 
 def check_organizer(db: Session, organizer: dict) -> None:
     kind, ident = organizer["kind"], organizer["id"]
+    if kind == "community":
+        return
     found = (db.get(Business, ident) if kind == "business"
              else db.get(Record, ("groups", ident)) if kind == "group" else ident == "fergie")
     if not found:
@@ -284,7 +300,7 @@ def decide_change(db: Session, item: ReviewItem, approve: bool) -> str:
     action, event_id, d = item.data["action"], item.data.get("event_id"), item.data
     if action == "create":
         if approve:
-            new_event(db, event_id, d["proposed"], "organizer")
+            new_event(db, event_id, d["proposed"], "resident" if d.get("suggested") else "organizer")
         return "Event published" if approve else "Event not published"
     record = get_event(db, event_id)
     if action == "edit":
