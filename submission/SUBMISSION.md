@@ -36,7 +36,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - API (FastAPI + SQLAlchemy): [`api/app/`](../api/app). Routers are in [`api/app/routers/`](../api/app/routers), and role checks are in [`api/app/core/security.py`](../api/app/core/security.py).
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
-- Tests: [`api/tests/`](../api/tests). 31 tests cover roles, the queue, claims, the board, insights privacy, open-now and server restarts.
+- Tests: [`api/tests/`](../api/tests). 52 tests cover roles, the queue, claims, the board, insights privacy, open-now and server restarts.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
@@ -168,6 +168,10 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 
 ## Key decisions and tradeoffs
 
+- **Every edit to a business fact is checked on the server** ([`validate.py`](../api/app/services/validate.py)). We found that one badly formed set of opening hours, which any verified owner could send, crashed the whole directory. Now it's refused, and links must be web addresses.
+- **Owners edit weekly hours day by day**, including closed days, two or more opening times and closing after midnight. Holiday and seasonal hours can't be edited in the website yet.
+- **People can follow what they asked for** at `/requests`. An admin's reason is shown only when a request is turned down, and only to the signed-in person who sent it. Reports sent without signing in can't be followed.
+
 - **The Empty Storefront is one ranked list.** Visitors can sort it by people searching or by interest from outside town. We say plainly that a search isn't a promise to buy.
 - **Every event, notice and published gap has its own page** (`/events/{id}`, `/notices/{id}`, `/insights/{need}`), so each one can be shared. Event pages carry schema.org `Event` data, not yet run through a validator. Cancelled, postponed and past events show no RSVP or join button. A need below the privacy limit has no page. Residents see their own posts and their review status at `/board/mine`.
 
@@ -182,6 +186,8 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 ---
 
 ## What's not done
+
+- Residents can't suggest an edit to a particular field from the website. They use "Report a mistake"; suggested edits can be sent through the API.
 
 - Approving an event or creator-work request records the decision only: it doesn't publish anything, and there's no tool for adding events yet. The review card says so.
 
