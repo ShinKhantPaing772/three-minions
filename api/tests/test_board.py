@@ -144,5 +144,5 @@ def test_deleted_reply_stays_deleted_after_reports(client):
     items = client.get("/api/v1/admin/queue", headers=admin).json()
     item = next(i for i in items if i["kind"] == "reported_reply" and i.get("snapshot") == "Short lived")
     assert client.post(f"/api/v1/admin/queue/{item['id']}/decision", headers=admin,
-                       json={"decision": "reject", "reason": "fine"}).status_code == 200
+                       json={"decision": "reject", "reason_code": "no_rule"}).status_code == 200
     assert all(x["id"] != rid or x["deleted"] for x in client.get(f"/api/v1/board/{post['id']}").json()["replies"])

@@ -22,7 +22,7 @@ export function ArchiveCard({ it, organizers }: { it: Item; organizers: Record<s
         <p><span className="tag tag-plain">{ask.tag}</span></p>
         <h2 className="card-title">{ask.question}</h2>
         <p className="text-sm text-muted">
-          {listing ? "Came with the events listing" : `${reply ? "Reported by" : "Sent by"} ${it.submitted_by_name} on ${dateTime(it.submitted)}`}
+          {listing ? "Came with the events listing" : `${reply ? "Reported by" : it.kind === "appeal" ? "Appealed by" : "Sent by"} ${it.submitted_by_name} on ${dateTime(it.submitted)}`}
         </p>
         {hasWords && (
           <div className="space-y-2 rounded-r-lg border-l-4 border-edge bg-bone px-4 py-3">
@@ -60,9 +60,10 @@ export function ArchiveCard({ it, organizers }: { it: Item; organizers: Record<s
         <p className="text-sm text-ink">
           Decided{it.decided_by ? ` by ${it.decided_by}` : ""}{it.decided ? ` on ${dateTime(it.decided)}` : ". No date is on record."}
         </p>
+        {it.checked_how && <p className="text-sm text-ink"><strong>How ownership was checked:</strong> {it.checked_how}</p>}
         {it.decision_reason && <p className="text-sm text-ink"><strong>Reason:</strong> {it.decision_reason}</p>}
         {noteOnRecord && it.details && <p className="text-sm text-muted">Note on record: {it.details}</p>}
-        {it.appeal_waiting && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink"><strong>An appeal is waiting.</strong> The queue can&apos;t handle appeals yet.</p>}
+        {it.appeal_waiting && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink"><strong>An appeal is waiting.</strong> <Link href={`/admin/queue/appeals#appeal:${it.id}`} className="link">Answer it under Appeals</Link>.</p>}
       </section>
     </article>
   );

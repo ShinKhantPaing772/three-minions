@@ -79,7 +79,7 @@ def test_people_see_only_their_own_requests_and_why_they_were_turned_down(client
     assert mine(resident)[made]["status"] == "pending" and mine(resident)[made]["reason"] is None
     assert made not in mine(owner)
     client.post(f"/api/v1/admin/queue/{made}/decision", headers=admin,
-                json={"decision": "reject", "reason": "We called and the number works."})
+                json={"decision": "reject", "reason_code": "other", "reason": "We called and the number works."})
     seen = mine(resident)[made]
     assert seen["status"] == "rejected" and seen["reason"] == "We called and the number works."
     assert set(seen) == {"id", "kind", "status", "submitted", "decided", "details", "business", "reason"}

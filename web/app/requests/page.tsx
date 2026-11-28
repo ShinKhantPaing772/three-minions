@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { MyRemovals } from "@/components/MyRemovals";
 import { PageHeader } from "@/components/PageHeader";
 import { useSession } from "@/components/useSession";
 import { api } from "@/lib/api";
@@ -53,6 +54,7 @@ export default function MyRequests() {
       <PageHeader title="My requests" action={<Link href="/board/mine" className="btn btn-secondary">My posts</Link>}>
         <p className="text-sm">Claims, reports and other things you&apos;ve asked an admin to check. Only you can see this list.</p>
       </PageHeader>
+      <MyRemovals key={token} />
       {error ? <p role="alert" className="empty">{error} <button className="link" onClick={load}>Try again</button></p>
         : !items ? <p className="meta" role="status">Loading your requests…</p>
         : !items.length ? <p className="empty">You haven&apos;t sent any requests yet.</p>

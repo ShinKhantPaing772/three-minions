@@ -46,7 +46,8 @@ def queue(client, admin):
 
 
 def decide(client, admin, item_id, decision, reason=None):
-    return client.post(f"{API}/admin/queue/{item_id}/decision", headers=admin, json={"decision": decision, "reason": reason})
+    return client.post(f"{API}/admin/queue/{item_id}/decision", headers=admin,
+                       json={"decision": decision, "reason_code": "other", "reason": reason or "A reason for the test", "check": "in_person"})
 
 
 def listed(client):

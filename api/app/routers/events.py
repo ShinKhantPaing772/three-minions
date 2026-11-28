@@ -11,6 +11,7 @@ from app.core.security import is_admin, is_verified_owner, optional_user, requir
 from app.db import get_db
 from app.models import Business, Record, Reply, ReviewItem, User
 from app.services import events as ev
+from app.services import fair
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
 from app.services.recurrence import dates_between, understood, upcoming_dates
@@ -604,15 +605,34 @@ def react_to_comment(event_id: str, comment_id: str, body: ReactionIn, request: 
 
 
 @router.delete("/events/{event_id}/comments/{comment_id}")
-def delete_comment(event_id: str, comment_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+def delete_comment(event_id: str, comment_id: str, reason_code: str | None = Query(None, max_length=32),
+                   reason: str | None = Query(None, max_length=500),
+                   user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
     r = db.get(Reply, comment_id)
     if r is None or r.post_id != event_id or r.status == "removed":
         raise HTTPException(404, "No comment with that id")
     own = r.data.get("author_user_id") == user.id
     if not own and not is_admin(user):
         raise HTTPException(403, "You can only delete your own comments")
+    why = None
+    if not own:
+        # Removing someone else's comment needs a reason they'll see, can be appealed, and
+        # isn't open to an admin who runs the event.
+        if conflict := fair.conflict(db, user, data={"post_id": event_id}):
+            raise HTTPException(403, conflict)
+        try:
+            why = fair.reason_text(fair.options("reported_reply", "approve"), reason_code, reason)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        today = now_in_town().strftime("%Y-%m-%d")
+        db.add(ReviewItem(id=f"rq_{secrets.token_hex(4)}", kind="reported_reply", status="removed", business_id=None,
+                          submitted_by=None, submitted=ev.now_stamp(), reviewed_by=user.id,
+                          data={"reply_id": comment_id, "post_id": event_id, "snapshot": r.data.get("text"),
+                                "details": "Removed by an admin without a report.", "public_reason": reason_code,
+                                "decision_reason": why, "decided": today,
+                                "removed_for": why, "removed_on": today, "removed_by": user.id}))
     r.status = "removed"
     r.data = {**r.data, "status": "removed", "deleted_by_author": own,
-              "removal_reason": "deleted by its author" if own else "removed by an admin"}
+              "removal_reason": "deleted by its author" if own else why}
     db.commit()
     return {"status": "removed"}
