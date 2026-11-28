@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useOrganizers } from "@/components/EventTools";
 import { ReportReply } from "@/components/PostActions";
 import { useSession } from "@/components/useSession";
 import { api } from "@/lib/api";
@@ -33,8 +34,11 @@ function Writer({ id, label, initial = "", send, busy, onSend, onCancel }: {
   );
 }
 
-export function EventComments({ id, initial }: { id: string; initial: Comment[] | null }) {
+export function EventComments({ id, initial, organizer }: { id: string; initial: Comment[] | null; organizer?: { kind: string; id: string } | null }) {
   const { session, ready } = useSession();
+  // People who run this event are told their comments will be labelled, before they post.
+  const mineToRun = useOrganizers();
+  const labelled = !session?.user.is_admin && !!mineToRun?.some((o) => o.kind === organizer?.kind && o.id === organizer?.id);
   const [comments, setComments] = useState(initial);
   const [open, setOpen] = useState<{ kind: "reply" | "edit"; id: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -78,7 +82,7 @@ export function EventComments({ id, initial }: { id: string; initial: Comment[] 
     const editing = open?.kind === "edit" && open.id === c.id;
     return (
       <div className="space-y-2">
-        <p className="meta"><span className="font-medium text-ink">{c.author}</span> · {dateTime(c.created)}{c.edited ? <span title={`Edited ${dateTime(c.edited)}`}> · edited</span> : null}</p>
+        <p className="meta"><span className="font-medium text-ink">{c.author}</span>{c.from_organizer && <span className="tag tag-blue ml-2">Organizer</span>} · {dateTime(c.created)}{c.edited ? <span title={`Edited ${dateTime(c.edited)}`}> · edited</span> : null}</p>
         {editing ? (
           <Writer id={`edit-${c.id}`} label="Edit your comment" initial={c.text ?? ""} send="Save" busy={busy} onCancel={() => setOpen(null)}
             onSend={(text) => run(async () => { await api(`/events/${id}/comments/${c.id}`, { method: "PATCH", body: JSON.stringify({ text }) }); setOpen(null); }, "Couldn't save your change")} />
@@ -113,7 +117,7 @@ export function EventComments({ id, initial }: { id: string; initial: Comment[] 
       <h2 id="comments-title" className="section-title">{comments ? `${total} ${total === 1 ? "comment" : "comments"}` : "Comments"}</h2>
       {session ? <Writer id="comment" label="Add a comment" send="Post comment" busy={busy && !open} onSend={(text) => post(text, null)} />
         : <p className="text-sm"><Link href="/login" className="link">Sign in</Link> to comment, reply or react.</p>}
-      {session && <p className="meta">{NOTE}</p>}
+      {session && <p className="meta">{NOTE}{labelled ? " Because you run this event, your comments are marked Organizer." : ""}</p>}
       {msg && <p role="alert" className="rounded-md bg-red-wash px-3 py-2 text-sm text-red-ink">{msg}</p>}
       {!comments ? <p className="text-sm text-muted">Comments didn&apos;t load. <button className="link" onClick={() => load()}>Try again</button></p>
         : !comments.length ? <p className="text-sm text-muted">No comments yet.</p> : (

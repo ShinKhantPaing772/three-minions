@@ -15,6 +15,9 @@ from app.services.hours import now_in_town
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
+EVENT_REPORTS = ("correction_flag", "removal_request")  # these can be about a business or an event
+
+
 def _item_out(db: Session, it: ReviewItem) -> dict:
     d = it.data
     out = {"id": it.id, "kind": it.kind, "status": it.status, "submitted": it.submitted,
@@ -28,6 +31,10 @@ def _item_out(db: Session, it: ReviewItem) -> dict:
                 "event_title": d.get("event_title"), "proposed": None,
                 "preview": [{"field": k, "old": before.get(k), "new": v} for k, v in fields.items()
                             if d["action"] == "edit" or v not in (None, "", [])]}
+    if it.kind == "event" and d.get("suggested"):
+        out["suggested"] = True
+    if it.kind in EVENT_REPORTS and d.get("event_id"):
+        out |= {"event_id": d["event_id"], "event_title": d.get("event_title")}
     if it.kind == "reported_reply" and str(d.get("post_id", "")).startswith("evt_"):
         out["event_id"] = d["post_id"]
         reply = db.get(Reply, d.get("reply_id"))
@@ -57,11 +64,12 @@ def queue(status: str = Query("pending", max_length=16), kind: str | None = Quer
         # Events that arrived already waiting, as two in the seed did.
         for r in db.scalars(select(Record).where(Record.collection == "events")).all():
             if r.data.get("moderation_status") == "pending":
+                shown = event_rules.with_place(r.data, event_rules.venue_name(db, r.data))
                 items.append({"id": f"event:{r.id}", "kind": "event", "status": "pending", "submitted": r.data.get("starts"),
                               "submitted_by": None, "action": "publish", "event_title": r.data.get("title"),
                               "details": r.data.get("description"), "submitted_by_name": "The events listing",
-                              "preview": [{"field": k, "old": None, "new": r.data.get(k)}
-                                          for k in ("starts", "ends", "location_text", "organizer") if r.data.get(k)]})
+                              "preview": [{"field": k, "old": None, "new": shown[k]}
+                                          for k in ("starts", "ends", "location_text", "organizer") if shown.get(k)]})
     names = {u.id: u.display_name for u in db.scalars(select(User).where(
         User.id.in_({i["submitted_by"] for i in items if i.get("submitted_by")}))).all()}
     for i in items:
@@ -108,6 +116,13 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
     try:
         if it.kind == "event" and it.data.get("action"):
             effect = event_rules.decide_change(db, it, approve)
+        elif it.kind in EVENT_REPORTS and it.data.get("event_id"):
+            # A mistake is fixed with the event's edit form, then marked here. A removal hides the event.
+            if approve and it.kind == "removal_request":
+                record = event_rules.get_event(db, it.data["event_id"])
+                if not record.data.get("hidden"):
+                    event_rules.take_action(record, "remove", "admin")
+                effect = "Event removed"
         elif approve and it.kind == "claim" and b:
             b.claim_status = "verified"
             b.data = {**b.data, "claim": {"status": "verified", "owner_user_id": it.submitted_by}}

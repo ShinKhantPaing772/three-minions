@@ -367,3 +367,150 @@ def test_the_calendar_includes_past_days_repeats_and_hides_hidden_events(client)
     assert not [d for d in client.get(span).json() if d["id"] == eid]
     for bad in ("from=2026-01-01&to=2026-12-31", "from=2026-12-02&to=2026-12-01", "from=soon&to=later"):
         assert client.get(f"{API}/events/calendar?{bad}").status_code == 422
+
+
+def venue_only(client):
+    """A listed seed event that says where it is only through its venue link, and doesn't repeat."""
+    for e in client.get(f"{API}/events").json():
+        if e["venue"] and not e["location_text"] and e["attendance_mode"] == "in_person" and not e["recurrence"]:
+            return e
+    raise AssertionError("no such event in the seed")
+
+
+def test_every_linked_venue_is_named_with_its_street(client):
+    linked = [e for e in client.get(f"{API}/events?include_past=true").json() if e["venue"]]
+    assert linked and all(e["venue"]["name"] and e["venue"]["street"] for e in linked)
+
+
+def test_editing_something_else_keeps_the_venue(client):
+    admin = who(client)["admin"]
+    e = venue_only(client)
+    managed = client.get(f"{API}/events/{e['id']}/manage", headers=admin).json()
+    assert managed["event"]["location_text"] == e["venue"]["name"]  # the form isn't left blank
+    body = {**managed["event"], "description": "A new description."}
+    r = client.put(f"{API}/events/{e['id']}", headers=admin, json={"event": body, "base_version": managed["version"]})
+    assert r.status_code == 200, r.text
+    after = client.get(f"{API}/events/{e['id']}").json()
+    assert after["venue"] == e["venue"] and after["location_text"] is None
+    assert after["history"][-1]["changed"] == ["description"]
+
+
+def test_changing_the_place_drops_the_old_venue_and_remembers_it(client):
+    admin = who(client)["admin"]
+    e = venue_only(client)
+    managed = client.get(f"{API}/events/{e['id']}/manage", headers=admin).json()
+    body = {**managed["event"], "location_text": "59 Market Square"}
+    r = client.put(f"{API}/events/{e['id']}", headers=admin, json={"event": body, "base_version": managed["version"]})
+    assert r.status_code == 200, r.text
+    after = client.get(f"{API}/events/{e['id']}").json()
+    assert after["venue"] is None and after["location_text"] == "59 Market Square"
+    assert after["history"][-1]["earlier"]["location_text"] == e["venue"]["name"]
+
+
+def test_waiting_seed_events_show_the_admin_where_they_are(client):
+    waiting = [i for i in queue(client, who(client)["admin"]) if i["id"].startswith("event:")]
+    assert all(any(c["field"] == "location_text" and c["new"] for c in i["preview"]) for i in waiting)
+
+
+# ---- Reports, suggestions, finished dates and the organizer label ----------
+
+def waiting_item(client, admin, details):
+    return next(i for i in queue(client, admin) if i.get("details") == details)
+
+
+def test_anyone_can_report_a_mistake_and_nothing_changes_until_an_admin_decides(client):
+    admin = who(client)["admin"]
+    eid = create_live(client, admin)
+    before = client.get(f"{API}/events/{eid}").json()
+    assert client.post(f"{API}/events/{eid}/report", json={"details": "   x   "}).status_code == 422
+    assert client.post(f"{API}/events/evt_nope/report", json={"details": "Wrong time here"}).status_code == 404
+    assert client.post(f"{API}/events/{eid}/report", json={"details": "Wrong time here"}).status_code == 202
+    assert client.get(f"{API}/events/{eid}").json() == before
+    item = waiting_item(client, admin, "Wrong time here")
+    assert item["kind"] == "correction_flag" and item["event_id"] == eid
+    assert decide(client, admin, item["id"], "approve").status_code == 200
+    assert client.get(f"{API}/events/{eid}").json() == before  # fixing is done with the edit form
+
+
+@pytest.mark.parametrize("decision, gone", [("approve", True), ("reject", False)])
+def test_a_request_to_take_an_event_down_waits_for_an_admin(client, decision, gone):
+    h = who(client)
+    eid = create_live(client, h["admin"])
+    client.post(f"{API}/events/{eid}/report", headers=h["resident"], json={"details": "This is a duplicate", "removal": True})
+    assert eid in listed(client)
+    mine = next(r for r in client.get(f"{API}/requests/mine", headers=h["resident"]).json() if r.get("event_id") == eid)
+    assert mine["status"] == "pending" and mine["kind"] == "removal_request"
+    item = waiting_item(client, h["admin"], "This is a duplicate")
+    assert client.post(f"{API}/admin/queue/{item['id']}/decision", headers=h["resident"],
+                       json={"decision": "approve"}).status_code == 403
+    assert decide(client, h["admin"], item["id"], decision).status_code == 200
+    assert (eid not in listed(client)) is gone
+
+
+def test_a_residents_suggestion_waits_for_review_and_gives_no_rights(client):
+    h = who(client)
+    body = {"event": form(title="Maple Street bake sale", organizer={"kind": "community", "id": "x", "name": "Maple Street neighbours"})}
+    assert client.post(f"{API}/event-suggestions", json=body).status_code == 401
+    assert client.get(f"{API}/event-suggestions/choices").status_code == 401
+    r = client.post(f"{API}/event-suggestions", headers=h["resident"], json=body)
+    assert r.status_code == 202, r.text
+    eid = r.json()["id"]
+    assert eid not in listed(client) and client.get(f"{API}/events/{eid}").status_code == 404
+    assert client.post(f"{API}/event-suggestions", headers=h["resident"], json=body).status_code == 409
+    item = waiting_item(client, h["admin"], "Suggested event")
+    assert item["suggested"] and item["business_id"] is None
+    assert decide(client, h["admin"], item["id"], "approve").status_code == 200
+    e = client.get(f"{API}/events/{eid}").json()
+    assert e["organizer"] == {"kind": "community", "id": "community", "name": "Maple Street neighbours"}
+    assert e["history"][0]["source"] == "resident"
+    assert client.get(f"{API}/events/{eid}/manage", headers=h["resident"]).status_code == 403
+    # An admin can still edit it, and saving it unchanged keeps the organizer's name.
+    managed = client.get(f"{API}/events/{eid}/manage", headers=h["admin"]).json()
+    saved = client.put(f"{API}/events/{eid}", headers=h["admin"],
+                       json={"event": {**managed["event"], "description": "Cakes."}, "base_version": managed["version"]})
+    assert saved.status_code == 200, saved.text
+    assert client.get(f"{API}/events/{eid}").json()["history"][-1]["changed"] == ["description"]
+
+
+def test_suggestions_for_a_business_are_not_tied_to_it_and_are_limited(client):
+    h = who(client)
+    hartley = {"kind": "business", "id": "hartley-plumbing"}
+    assert client.post(f"{API}/event-suggestions", headers=h["resident"],
+                       json={"event": form(organizer={"kind": "town", "id": "fergie"})}).status_code == 422
+    for bad in ({"kind": "community", "id": "x"}, {"kind": "business", "id": "no-such-shop"}):
+        assert client.post(f"{API}/event-suggestions", headers=h["resident"], json={"event": form(organizer=bad)}).status_code == 422
+    assert client.post(f"{API}/event-suggestions", headers=h["resident"],
+                       json={"event": form(starts="2001-01-01T09:00", ends=None, organizer=hartley)}).status_code == 422
+    for n in range(5):
+        r = client.post(f"{API}/event-suggestions", headers=h["resident"], json={"event": form(title=f"Idea {n}", organizer=hartley)})
+        assert r.status_code == 202, r.text
+    ratelimit._hits.clear()
+    assert client.post(f"{API}/event-suggestions", headers=h["resident"],
+                       json={"event": form(title="Idea 6", organizer=hartley)}).status_code == 429
+    assert all(i["business_id"] is None for i in queue(client, h["admin"]) if i.get("suggested"))
+
+
+def test_the_calendar_says_which_dates_have_finished(client):
+    admin = who(client)["admin"]
+    eid = create_live(client, admin, starts="2099-03-07T09:00", ends="2099-03-07T11:00")
+    future = client.get(f"{API}/events/calendar?from=2099-03-07&to=2099-03-07").json()
+    assert [i["ended"] for i in future if i["id"] == eid] == [False]
+    past = client.get(f"{API}/events/calendar?from=2020-01-01&to=2020-02-01").json()
+    assert all(i["ended"] for i in past)
+
+
+def test_only_whoever_runs_the_event_is_labelled_organizer(client):
+    h = who(client)
+    eid = create_live(client, h["admin"])  # organized by the demo owner's bakery
+    for person, text in (("owner", "See you there"), ("resident", "Is there parking?"), ("admin", "Noted")):
+        assert client.post(f"{API}/events/{eid}/comments", headers=h[person], json={"text": text}).status_code == 201
+    labels = {c["text"]: c["from_organizer"] for c in client.get(f"{API}/events/{eid}/comments").json()}
+    assert labels == {"See you there": True, "Is there parking?": False, "Noted": False}
+
+
+def test_a_group_organiser_is_labelled_on_their_groups_event(client):
+    admin = who(client)["admin"]
+    headers, group = group_organiser()
+    eid = create_live(client, admin, organizer={"kind": "group", "id": group})
+    client.post(f"{API}/events/{eid}/comments", headers=headers, json={"text": "Bring boots"})
+    assert [c["from_organizer"] for c in client.get(f"{API}/events/{eid}/comments").json()] == [True]

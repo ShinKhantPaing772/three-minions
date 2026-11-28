@@ -19,9 +19,11 @@ export function useOrganizers(): Organizer[] | null {
   return list;
 }
 
-/** "Add event" and "My events", shown to people who run something. The server enforces the same rule. */
+/** People who run something get "Add event" and "My events". Everyone else can suggest one.
+ *  The server enforces the same rules. */
 export function EventTools() {
-  if (!useOrganizers()?.length) return null;
+  const mine = useOrganizers();
+  if (!mine?.length) return <Link href="/events/new" className="btn btn-secondary">Suggest an event</Link>;
   return (
     <>
       <Link href="/events/mine" className="btn btn-secondary">My events</Link>

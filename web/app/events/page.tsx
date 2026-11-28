@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { serverApi } from "@/lib/api";
 import { addDays, listings, printDay, rangeFor, startsAt, TIME_HINT, TIMES, townToday, WHEN, type Listing, type TimeOfDay, type When } from "@/lib/eventRange";
-import { repeats, STATUS, timeOnly, type Ev } from "@/lib/events";
+import { placeName, repeats, STATUS, timeOnly, type Ev } from "@/lib/events";
 import { pageMeta } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({ title: "Events", description: "What's on in Fergie, and who's making it happen.", path: "/events" });
@@ -22,6 +22,7 @@ function Row({ l, today, bounded }: { l: Listing; today: string; bounded: boolea
   const e = l.event;
   const thisWeek = l.day <= addDays(today, 6);
   const series = repeats(e);
+  const place = placeName(e);
   return (
     <li className="card-hover flex gap-3 p-3 sm:gap-4 sm:px-4">
       <div aria-hidden="true" className={`flex w-14 shrink-0 flex-col items-center justify-center rounded-lg py-1.5 ${thisWeek ? "bg-blue-wash text-blue-ink" : "bg-bone text-muted"}`}>
@@ -33,7 +34,7 @@ function Row({ l, today, bounded }: { l: Listing; today: string; bounded: boolea
         <h3 className="text-base font-medium text-ink"><Link href={`/events/${e.id}`} className="card-link">{e.title}</Link></h3>
         <p className="text-sm">
           <span className="sr-only">{printDay(l.day, { weekday: "long", month: "long", day: "numeric" })}, </span>
-          {times(l)}{e.location_text ? <span className="text-muted"> · {e.location_text}</span> : e.attendance_mode === "online" ? <span className="text-muted"> · Online</span> : null}
+          {times(l)}{place ? <span className="text-muted"> · {place}</span> : e.attendance_mode === "online" ? <span className="text-muted"> · Online</span> : null}
         </p>
         <p className="flex flex-wrap items-center gap-1.5">
           {thisWeek && <span className="tag tag-blue">{l.day === today ? "Today" : "This week"}</span>}
@@ -151,6 +152,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
           <p className="empty">Nothing is listed for this choice. <Link href="/events" className="link">See all upcoming events</Link>.</p>
         )}
         <Pagination label="Pages of events" page={page} last={lastPage} href={(n) => link({ page: String(n) })} />
+        <p className="meta">Listed by date, then start time, then name. Nobody can pay to be listed higher.</p>
         {when === "all" && <p className="meta">Repeating events appear once, at their next date. Dates are listed up to about a year ahead.</p>}
       </section>
     </div>

@@ -62,5 +62,6 @@ export function listings(events: Ev[], range: Range, time: TimeOfDay = "any"): L
     const startDay = first.starts.slice(0, 10);
     // Something already under way is shown on the first day you asked about.
     return [{ event, starts: first.starts, ends: first.ends, day: startDay < range.from ? range.from : startDay, more: dates.length - 1 }];
-  }).sort((a, b) => a.day.localeCompare(b.day) || a.starts.localeCompare(b.starts));
+    // The same rule for everyone: date, then start time, then name.
+  }).sort((a, b) => a.day.localeCompare(b.day) || a.starts.localeCompare(b.starts) || a.event.title.localeCompare(b.event.title));
 }
