@@ -8,7 +8,7 @@ import { RoleGate } from "@/components/RoleGate";
 import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 
-type Item = { id: string; kind: string; submitted: string; submitted_by_name: string; details?: string; title?: string;
+type Item = { id: string; kind: string; submitted: string; submitted_by?: string | null; submitted_by_name: string; details?: string; title?: string;
   business_id?: string; business_name?: string; proposed?: Record<string, unknown>; field?: string; snapshot?: string;
   reasons?: Record<string, number>; hold_reason?: string; warning?: string };
 
@@ -87,8 +87,14 @@ function Card({ it, onDone }: { it: Item; onDone: (id: string, msg: string) => v
           <input aria-label="Correct value" placeholder="correct value" value={fixValue} onChange={(e) => setFixValue(e.target.value)} className="field sm:!w-auto sm:flex-1" />
         </div>
       )}
-      <input aria-label="Reason (shown to the person if rejected)" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)}
-        className="field" />
+      <div className="space-y-1">
+        <input aria-label="Reason" aria-describedby={`why-${it.id}`} placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)}
+          className="field" />
+        <p id={`why-${it.id}`} className="meta">
+          {it.submitted_by ? `The person who sent this sees your reason only if you choose "${REJECT_LABEL[it.kind] ?? "Reject"}".`
+            : "Sent without signing in, so they won't see this reason. It's kept on record."}
+        </p>
+      </div>
       <div className="flex gap-2">
         <button disabled={busy} onClick={() => decide("approve")} className="btn btn-primary">{APPROVE_LABEL[it.kind] ?? "Approve"}</button>
         <button disabled={busy} onClick={() => decide("reject")} className="btn btn-secondary">{REJECT_LABEL[it.kind] ?? "Reject"}</button>
