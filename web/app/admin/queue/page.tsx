@@ -51,6 +51,12 @@ const EVENT_ACTIONS: Record<string, { tag: string; approve: string; reject: stri
   remove: { tag: "Removal", approve: "Confirm removal", reject: "Restore event", note: "The event is already hidden." },
 };
 
+// Reports about an event. The fix itself is made with the event's edit form.
+const EVENT_REPORTS: Record<string, { approve: string; reject: string; note: string }> = {
+  correction_flag: { approve: "Mark as fixed", reject: "No change needed", note: "This button only records your decision. Fix the event with its edit page first." },
+  removal_request: { approve: "Remove event", reject: "Keep event", note: "The event is still showing. Removing it hides it right away." },
+};
+
 /** One event value in words. */
 function eventValue(field: string, v: unknown, organizers: Record<string, string>): string {
   if (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length)) return "(none)";
@@ -66,6 +72,7 @@ function eventValue(field: string, v: unknown, organizers: Record<string, string
 
 function Card({ it, onDone, organizers }: { it: Item; onDone: (id: string, msg: string) => void; organizers: Record<string, string> }) {
   const change = it.kind === "event" && it.action ? EVENT_ACTIONS[it.action] : undefined;
+  const report = it.event_id ? EVENT_REPORTS[it.kind] : undefined;
   const [reason, setReason] = useState("");
   const [fixField, setFixField] = useState(it.field ?? "");
   const [fixValue, setFixValue] = useState("");
@@ -95,6 +102,13 @@ function Card({ it, onDone, organizers }: { it: Item; onDone: (id: string, msg: 
         <p className="card-title">{it.action && ["edit", "cancel", "postpone"].includes(it.action)
           ? <Link href={`/events/${it.event_id}`} className="link">{it.event_title}</Link> : it.event_title}</p>
       )}
+      {report && (
+        <p className="flex flex-wrap gap-x-4 text-sm">
+          <Link href={`/events/${it.event_id}`} className="link">View the event</Link>
+          {it.kind === "correction_flag" && <Link href={`/events/${it.event_id}/edit`} className="link">Open its edit page</Link>}
+        </p>
+      )}
+      {report && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">{report.note}</p>}
       {it.kind === "reported_reply" && it.event_id && <p className="text-sm"><Link href={`/events/${it.event_id}`} className="link">On this event&apos;s page</Link></p>}
       {it.business_name && <p className="card-title"><Link href={`/businesses/${it.business_id}`} className="link">{it.business_name}</Link></p>}
       {it.details && <p className="text-sm whitespace-pre-line">{it.details}</p>}
@@ -129,7 +143,7 @@ function Card({ it, onDone, organizers }: { it: Item; onDone: (id: string, msg: 
       {!change && RECORD_ONLY[it.kind] && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">{RECORD_ONLY[it.kind]}</p>}
       {it.warning && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">{it.warning}</p>}
       <p className="meta">From {it.submitted_by_name} · {dateTime(it.submitted)}</p>
-      {it.kind === "correction_flag" && (
+      {it.kind === "correction_flag" && !report && (
         <div className="flex flex-wrap gap-2 text-sm">
           <input aria-label="Field to fix" placeholder="field, e.g. phone" value={fixField} onChange={(e) => setFixField(e.target.value)} className="field sm:!w-auto sm:flex-1" />
           <input aria-label="Correct value" placeholder="correct value" value={fixValue} onChange={(e) => setFixValue(e.target.value)} className="field sm:!w-auto sm:flex-1" />
@@ -139,13 +153,13 @@ function Card({ it, onDone, organizers }: { it: Item; onDone: (id: string, msg: 
         <input aria-label="Reason" aria-describedby={`why-${it.id}`} placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)}
           className="field" />
         <p id={`why-${it.id}`} className="meta">
-          {it.submitted_by ? `The person who sent this sees your reason only if you choose "${change?.reject ?? REJECT_LABEL[it.kind] ?? "Reject"}".`
+          {it.submitted_by ? `The person who sent this sees your reason only if you choose "${change?.reject ?? report?.reject ?? REJECT_LABEL[it.kind] ?? "Reject"}".`
             : "Sent without signing in, so they won't see this reason. It's kept on record."}
         </p>
       </div>
       <div className="flex gap-2">
-        <button disabled={busy} onClick={() => decide("approve")} className="btn btn-primary">{change?.approve ?? APPROVE_LABEL[it.kind] ?? "Approve"}</button>
-        <button disabled={busy} onClick={() => decide("reject")} className="btn btn-secondary">{change?.reject ?? REJECT_LABEL[it.kind] ?? "Reject"}</button>
+        <button disabled={busy} onClick={() => decide("approve")} className="btn btn-primary">{change?.approve ?? report?.approve ?? APPROVE_LABEL[it.kind] ?? "Approve"}</button>
+        <button disabled={busy} onClick={() => decide("reject")} className="btn btn-secondary">{change?.reject ?? report?.reject ?? REJECT_LABEL[it.kind] ?? "Reject"}</button>
       </div>
       {error && <p role="alert" className="text-sm text-red-ink">{error}</p>}
     </li>

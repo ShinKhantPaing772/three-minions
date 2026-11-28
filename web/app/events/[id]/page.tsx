@@ -6,6 +6,7 @@ import { BackLink } from "@/components/BackLink";
 import { EventComments } from "@/components/EventComments";
 import { EventFacts } from "@/components/EventFacts";
 import { EventManage } from "@/components/EventManage";
+import { ReportEvent } from "@/components/ReportEvent";
 import { Icon } from "@/components/Icon";
 import { ShareEvent } from "@/components/ShareEvent";
 import { serverApi, serverApiIfFound } from "@/lib/api";
@@ -114,6 +115,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
       <ShareEvent path={`/events/${e.id}`}
         summary={`${STATUS[e.event_status] ? `${STATUS[e.event_status]}: ` : ""}${e.title}, ${longWhen(e.starts)}`} />
+
+      <ReportEvent key={`report-${e.id}`} id={e.id} />
 
       <EventManage id={e.id} organizer={e.organizer} status={e.event_status} repeats={!!e.recurrence} />
 
