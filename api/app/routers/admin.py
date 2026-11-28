@@ -9,6 +9,7 @@ from app.core.security import require_admin
 from app.db import get_db
 from app.models import BoardPost, Business, BusinessRole, Record, Reply, ReviewItem, User
 from app.services import events as event_rules
+from app.services import review_context
 from app.services.facts import apply_changes
 from app.services.hours import now_in_town
 
@@ -42,18 +43,95 @@ def _item_out(db: Session, it: ReviewItem) -> dict:
         reply = db.get(Reply, d.get("reply_id"))
         if reply is not None and reply.data.get("text") != d.get("snapshot"):
             out["edited_to"] = reply.data.get("text")
+    if it.kind == "reported_reply":
+        out["context"] = review_context.reply_context(db, it)
+        # Personal details can hurt someone while they wait, so these go to the top.
+        out["urgent"] = "personal_info" in (d.get("reasons") or {})
+    elif it.kind == "creator_work":
+        out["context"] = review_context.creator_context(db, it)
+    elif it.kind in EVENT_REPORTS and d.get("event_id"):
+        out["context"] = review_context.event_report_context(db.get(Record, ("events", d["event_id"])))
+    elif it.kind != "event" and it.business_id and (about := db.get(Business, it.business_id)):
+        out["context"] = review_context.business_context(db, it, about)
     if it.business_id and (b := db.get(Business, it.business_id)):
         out["business_name"] = b.name
         out["claim_status"] = b.claim_status
         if it.kind == "claim" and b.claim_status == "verified":
             out["warning"] = "This business already has a verified owner. Approving replaces nothing; check first."
+    if it.status != "pending":
+        _archived(db, it, out)
     return out
+
+
+# Things that put new words on the site. Turned down, those words were never public.
+NEW_EVENT = ("create", "publish", "request", None)
+
+
+def _archived(db: Session, it: ReviewItem, out: dict) -> None:
+    """What was decided. The archive can be browsed by anyone with admin access, so it doesn't
+    repeat what was kept off the site: removed personal details, anything turned down before it
+    was ever public, and what someone wrote to prove a claim, which can hold contact details."""
+    d = it.data
+    reviewer = db.get(User, it.reviewed_by) if it.reviewed_by else None
+    appeal_waiting = (d.get("appeal") or {}).get("status") == "appeal_pending"
+    out |= {"decided": d.get("decided"), "decided_by": reviewer.display_name if reviewer else None,
+            "appeal_waiting": appeal_waiting, "warning": None}
+    if it.kind != "reported_reply":
+        # The comparison facts describe things as they are now, not as they were when decided.
+        out["context"] = None
+    if it.status == "removed" and "personal_info" in (d.get("reasons") or {}):
+        out |= {"withheld": "personal_info", "snapshot": None, "edited_to": None}
+    new_event = it.kind == "event" and d.get("action") in NEW_EVENT
+    if it.status == "rejected" and (it.kind == "edit" or new_event or (it.kind == "event" and d.get("action") == "edit")):
+        out |= {"withheld": "turned_down", "details": None, "proposed": None, "preview": []}
+        if new_event:
+            out["event_title"] = None
+    # Older records hold the admin's own note on how a claim was checked. Ones decided on
+    # this site hold the claimant's words.
+    if it.kind == "claim" and d.get("decided"):
+        out |= {"withheld": "claim", "details": None}
+
+
+def _decided_posts(db: Session) -> list[dict]:
+    items = []
+    for p in db.scalars(select(BoardPost).where(BoardPost.status.in_(("approved", "rejected")))).all():
+        d = p.data
+        if not d.get("reviewed_by"):
+            continue
+        shown = p.status == "approved"
+        reviewer = db.get(User, d["reviewed_by"])
+        items.append({"id": f"post:{p.id}", "kind": "board_post", "status": p.status, "submitted": p.created,
+                      "submitted_by": p.author_user_id, "decided": d.get("decided"),
+                      "decided_by": reviewer.display_name if reviewer else None,
+                      "decision_reason": d.get("rejection_reason"),
+                      "title": d.get("title") if shown else None, "details": d.get("body") if shown else None,
+                      "withheld": None if shown else "turned_down", "post_id": p.id if shown else None})
+    return items
+
+
+def _decided_listing_events(db: Session) -> list[dict]:
+    """Events that came with the listing and were decided here."""
+    items = []
+    for r in db.scalars(select(Record).where(Record.collection == "events")).all():
+        review = r.data.get("review")
+        if not review:
+            continue
+        shown = review["status"] == "approved"
+        reviewer = db.get(User, review.get("by"))
+        items.append({"id": f"event:{r.id}", "kind": "event", "action": "publish", "status": review["status"],
+                      "submitted": review["decided"], "submitted_by": None, "submitted_by_name": "The events listing",
+                      "decided": review["decided"], "decided_by": reviewer.display_name if reviewer else None,
+                      "decision_reason": review.get("reason"), "event_title": r.data.get("title") if shown else None,
+                      "event_id": r.id if shown else None, "details": r.data.get("description") if shown else None,
+                      "withheld": None if shown else "turned_down"})
+    return items
 
 
 @router.get("/queue")
 def queue(status: str = Query("pending", max_length=16), kind: str | None = Query(None, max_length=32),
           db: Session = Depends(get_db)):
-    q = select(ReviewItem).where(ReviewItem.status == status)
+    # "decided" is everything that has had an answer, whatever the answer was.
+    q = select(ReviewItem).where(ReviewItem.status != "pending" if status == "decided" else ReviewItem.status == status)
     if kind:
         q = q.where(ReviewItem.kind == kind)
     items = [_item_out(db, it) for it in db.scalars(q.order_by(ReviewItem.submitted)).all()]
@@ -61,7 +139,8 @@ def queue(status: str = Query("pending", max_length=16), kind: str | None = Quer
         for p in db.scalars(select(BoardPost).where(BoardPost.status == "pending")).all():
             items.append({"id": f"post:{p.id}", "kind": "board_post", "status": "pending", "submitted": p.created,
                           "submitted_by": p.author_user_id, "details": p.data.get("body"),
-                          "title": p.data.get("title"), "hold_reason": p.data.get("hold_reason")})
+                          "title": p.data.get("title"), "hold_reason": p.data.get("hold_reason"),
+                          "context": {"facts": review_context.post_context(db, p)}})
     if kind in (None, "event") and status == "pending":
         # Events that arrived already waiting, as two in the seed did.
         for r in db.scalars(select(Record).where(Record.collection == "events")).all():
@@ -72,10 +151,18 @@ def queue(status: str = Query("pending", max_length=16), kind: str | None = Quer
                               "details": r.data.get("description"), "submitted_by_name": "The events listing",
                               "preview": [{"field": k, "old": None, "new": shown[k]}
                                           for k in ("starts", "ends", "location_text", "organizer") if shown.get(k)]})
+    if status == "decided":
+        if kind in (None, "board_post"):
+            items += _decided_posts(db)
+        if kind in (None, "event"):
+            items += _decided_listing_events(db)
     names = {u.id: u.display_name for u in db.scalars(select(User).where(
         User.id.in_({i["submitted_by"] for i in items if i.get("submitted_by")}))).all()}
     for i in items:
         i["submitted_by_name"] = names.get(i.get("submitted_by"), i.get("submitted_by_name") or "Visitor")
+    if status != "pending":
+        # The archive reads newest first. Older records have no decision date, only a sent one.
+        return sorted(items, key=lambda i: (i.get("decided") or i.get("submitted") or "", i["id"]), reverse=True)
     # Removals and cancellations first: people may be relying on that information right now.
     return sorted(items, key=lambda i: (not i.get("urgent"), i.get("submitted") or ""))
 
@@ -94,7 +181,7 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
         if p is None or p.status != "pending":
             raise HTTPException(404, "No pending post with that id")
         p.status = "approved" if approve else "rejected"
-        p.data = {**p.data, "status": p.status, "reviewed_by": admin.id,
+        p.data = {**p.data, "status": p.status, "reviewed_by": admin.id, "decided": now_in_town().strftime("%Y-%m-%d"),
                   "rejection_reason": None if approve else (body.reason or "Doesn't fit the board")}
         db.commit()
         return {"id": item_id, "status": p.status}
@@ -104,7 +191,8 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
         if r is None or r.data.get("moderation_status") != "pending":
             raise HTTPException(404, "No pending event with that id")
         state = "approved" if approve else "rejected"
-        event_rules.save(r, {**r.data, "moderation_status": state, "history": list(r.data.get("history") or [])},
+        review = {"status": state, "by": admin.id, "decided": now_in_town().strftime("%Y-%m-%d"), "reason": body.reason}
+        event_rules.save(r, {**r.data, "moderation_status": state, "review": review, "history": list(r.data.get("history") or [])},
                          "published" if approve else "not published", "admin")
         db.commit()
         return {"id": item_id, "status": state}

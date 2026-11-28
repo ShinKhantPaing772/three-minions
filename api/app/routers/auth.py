@@ -1,7 +1,7 @@
 import re
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
@@ -11,6 +11,8 @@ from app.core.security import (create_token, hash_password, is_admin, owned_busi
                                require_signed_in, verify_password)
 from app.db import get_db
 from app.models import User
+from app.services import names
+from app.services.ratelimit import limit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -45,13 +47,25 @@ def _session(db: Session, user: User) -> SessionOut:
     return SessionOut(access_token=create_token(user), user=user_out(db, user))
 
 
+# Per visitor address, per hour. Shared connections, such as a library's, count as one, so
+# these are loose enough for a few neighbours and tight enough to stop a script.
+SIGNUP_TRIES, SIGNUPS = 30, 10
+SLOW_DOWN = "Too many sign-up attempts from this connection. Try again in an hour."
+
+
 @router.post("/signup", response_model=SessionOut, status_code=201)
-def signup(body: SignupIn, db: Session = Depends(get_db)):
+def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
+    # Attempts are counted too, so nobody can quickly test which emails have accounts.
+    limit(request, "signup-try", SIGNUP_TRIES, 3600, SLOW_DOWN)
+    display_name = names.tidy(body.display_name)
+    if problem := names.problem(db, display_name):
+        raise HTTPException(422, problem)
     email = body.email.lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with that email already exists")
-    slug = re.sub(r"[^a-z0-9]+", "_", body.display_name.lower()).strip("_")[:20] or "resident"
-    user = User(id=f"u_{slug}_{secrets.token_hex(3)}", display_name=body.display_name.strip(),
+    limit(request, "signup", SIGNUPS, 3600, SLOW_DOWN)
+    slug = re.sub(r"[^a-z0-9]+", "_", display_name.lower()).strip("_")[:20] or "resident"
+    user = User(id=f"u_{slug}_{secrets.token_hex(3)}", display_name=display_name,
                 email=email, roles=["resident"], password_hash=hash_password(body.password),
                 data={"joined": None})
     db.add(user)

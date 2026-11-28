@@ -34,7 +34,8 @@ export default function SignupPage() {
       <div>
         <label htmlFor="name" className="label">Name shown on your posts</label>
         <input id="name" required minLength={2} maxLength={60} value={name} onChange={(e) => setName(e.target.value)}
-          className="field" />
+          aria-describedby="name-hint" className="field" />
+        <p id="name-hint" className="mt-1 text-sm text-muted">Everyone can see this. Names of the town, its businesses and groups, or site staff are reserved.</p>
       </div>
       <div>
         <label htmlFor="email" className="label">Email</label>

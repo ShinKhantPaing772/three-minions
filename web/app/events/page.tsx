@@ -6,13 +6,13 @@ import { MonthCalendar, monthGrid, shiftMonth, WeekCalendar, type CalendarItem }
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { serverApi } from "@/lib/api";
-import { addDays, listings, printDay, rangeFor, startsAt, TIME_HINT, TIMES, townToday, WHEN, type Listing, type TimeOfDay, type When } from "@/lib/eventRange";
+import { addDays, listings, matches, printDay, rangeFor, startsAt, TIME_HINT, TIMES, townToday, WHEN, type Listing, type TimeOfDay, type When } from "@/lib/eventRange";
 import { placeName, repeats, STATUS, timeOnly, type Ev } from "@/lib/events";
 import { pageMeta } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({ title: "Events", description: "What's on in Fergie, and who's making it happen.", path: "/events" });
 
-type Search = { when?: string; from?: string; to?: string; time?: string; free?: string; page?: string; month?: string; cal?: string };
+type Search = { when?: string; from?: string; to?: string; time?: string; free?: string; page?: string; month?: string; cal?: string; q?: string };
 const PER_PAGE = 10;
 
 const times = (l: Listing) => `${timeOnly(l.starts)}${l.ends && l.ends.slice(0, 10) === l.starts.slice(0, 10) ? ` to ${timeOnly(l.ends)}` : ""}`;
@@ -56,16 +56,21 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
   // The calendar shows this week until it's opened to a month. A link to a month opens it.
   const open = sp.cal === "month" || !!sp.month;
   const span = open ? monthGrid(month) : { first: today, last: addDays(today, 6) };
-  const [events, calendar] = await Promise.all([
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const [events, calendar, everything] = await Promise.all([
     serverApi<Ev[]>("/events"),
     // The list still works if the calendar can't be loaded.
     serverApi<CalendarItem[]>(`/events/calendar?from=${span.first}&to=${span.last}`).catch(() => null),
+    // The calendar shows past days too, so a search has to know about events that are over.
+    q ? serverApi<Ev[]>("/events?include_past=true") : null,
   ]);
+  const matchedIds = everything && new Set(everything.filter((e) => matches(e, q)).map((e) => e.id));
   const when: When = sp.when && sp.when in WHEN ? (sp.when as When) : "all";
   const time: TimeOfDay = sp.time && sp.time in TIMES ? (sp.time as TimeOfDay) : "any";
   const free = sp.free === "1";
   const range = rangeFor(when, today, sp.from, sp.to);
-  const found = listings(free ? events.filter((e) => e.is_free) : events, range, time);
+  const searched = q ? events.filter((e) => matches(e, q)) : events;
+  const found = listings(free ? searched.filter((e) => e.is_free) : searched, range, time);
   const lastPage = Math.max(1, Math.ceil(found.length / PER_PAGE));
   const page = Math.min(lastPage, Math.max(1, Math.floor(Number(sp.page)) || 1));
   const shown = found.slice((page - 1) * PER_PAGE, page * PER_PAGE);
@@ -73,7 +78,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
 
   /** The address for a change of filter. Changing a filter starts again at page 1. */
   const link = (patch: Search) => {
-    const base: Search = { cal: open ? "month" : undefined, month: month === thisMonth ? undefined : month, when: when === "all" ? undefined : when, time: time === "any" ? undefined : time, free: free ? "1" : undefined,
+    const base: Search = { q: q || undefined, cal: open ? "month" : undefined, month: month === thisMonth ? undefined : month, when: when === "all" ? undefined : when, time: time === "any" ? undefined : time, free: free ? "1" : undefined,
       from: when === "custom" ? sp.from : undefined, to: when === "custom" ? sp.to : undefined };
     const next = new URLSearchParams(Object.entries({ ...base, ...patch }).filter(([, v]) => v) as [string, string][]);
     return next.size ? `/events?${next}` : "/events";
@@ -82,7 +87,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
   const heading = when === "custom"
     ? range.to === range.from ? printDay(range.from, { weekday: "long", month: "long", day: "numeric" }) : `${printDay(range.from)}${range.to ? ` to ${printDay(range.to)}` : " onwards"}`
     : WHEN[when];
-  const onCalendar = calendar && calendar.filter((i) => (!free || i.is_free) && startsAt(i.starts, time));
+  const onCalendar = calendar && calendar.filter((i) => (!free || i.is_free) && startsAt(i.starts, time) && (!matchedIds || matchedIds.has(i.id)));
   const chosenDay = when === "custom" && range.from === range.to ? range.from : null;
   const dayHref = (d: string) => `${link({ when: "custom", from: d, to: d })}#listing`;
   const weekHref = `${link({ when: "week", from: undefined, to: undefined })}#listing`;
@@ -91,12 +96,34 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader title="Events" action={<div className="flex flex-wrap items-center gap-2"><EventTools /></div>} />
 
+      {/* A plain form: it works without JavaScript, and the address of a search can be shared. */}
+      <form key={q} role="search" action="/events#listing" className="space-y-1.5">
+        {when !== "all" && <input type="hidden" name="when" value={when} />}
+        {when === "custom" && <input type="hidden" name="from" value={range.from} />}
+        {when === "custom" && range.to && <input type="hidden" name="to" value={range.to} />}
+        {time !== "any" && <input type="hidden" name="time" value={time} />}
+        {free && <input type="hidden" name="free" value="1" />}
+        {open && <input type="hidden" name="cal" value="month" />}
+        {month !== thisMonth && <input type="hidden" name="month" value={month} />}
+        <label htmlFor="q" className="label">Search events</label>
+        <div className="flex gap-2">
+          <input id="q" name="q" type="search" defaultValue={q} maxLength={80} placeholder="Try skate, library or music" className="field min-w-0 flex-1" />
+          <button className="btn btn-primary">Search</button>
+        </div>
+        {q && (
+          <p className="text-sm">
+            Showing upcoming events that match &ldquo;<span className="break-words font-medium text-ink">{q}</span>&rdquo;.{" "}
+            <Link scroll={false} href={link({ q: undefined })} className="link">Clear search</Link>
+          </p>
+        )}
+      </form>
+
       {/* The calendar follows the "free only" and time-of-day choices, like the list. */}
       {open ? (
         <MonthCalendar month={month} today={today} items={onCalendar} chosen={chosenDay} firstMonth={thisMonth} lastMonth={lastMonth}
           monthHref={(m) => link({ month: m === thisMonth ? undefined : m })} dayHref={dayHref} weekHref={weekHref}
           closeHref={link({ cal: undefined, month: undefined })} />
-      ) : (
+      ) : !q && (
         <WeekCalendar today={today} items={onCalendar} chosen={chosenDay} dayHref={dayHref} weekHref={weekHref}
           openHref={link({ cal: "month" })} />
       )}
@@ -141,7 +168,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
 
       <section id="listing" aria-labelledby="list-title" className="scroll-mt-36 space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="list-title" className="section-title">{heading}</h2>
+          <h2 id="list-title" className="section-title">{q && when === "all" ? "Search results" : heading}</h2>
           <p className="text-sm text-muted" role="status">{found.length} {found.length === 1 ? "event" : "events"}</p>
         </div>
         {shown.length ? (
@@ -149,7 +176,11 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
             {shown.map((l) => <Row key={l.event.id} l={l} today={today} bounded={!!range.to} />)}
           </ol>
         ) : (
-          <p className="empty">Nothing is listed for this choice. <Link href="/events" className="link">See all upcoming events</Link>.</p>
+          <p className="empty">
+            {q ? <>No upcoming events match &ldquo;{q}&rdquo;{filtered ? " with these filters" : ""}. Try a shorter word{filtered ? " or clear the filters" : ""}. </> : "Nothing is listed for this choice. "}
+            <Link href="/events" className="link">See all upcoming events</Link>.
+            {q && <> Know of one that&apos;s missing? <Link href="/events/new?suggest=1" className="link">Suggest an event</Link>.</>}
+          </p>
         )}
         <Pagination label="Pages of events" page={page} last={lastPage} href={(n) => link({ page: String(n) })} />
         <p className="meta">Listed by date, then start time, then name. Nobody can pay to be listed higher.</p>
