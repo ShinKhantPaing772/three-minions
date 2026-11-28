@@ -26,13 +26,74 @@ export function monthGrid(month: string): { first: string; last: string; days: s
   return { first, last, days };
 }
 
+const NOT_ON = ["cancelled", "postponed"];
+
+/**
+ * The calendar before it's opened up: today and the six days after it, with everything on
+ * each day. A column per day on wide screens, a row per day on narrow ones.
+ */
+export function WeekCalendar({ today, items, chosen, dayHref, weekHref, openHref }: {
+  today: string; items: CalendarItem[] | null; chosen: string | null;
+  dayHref: (d: string) => string; weekHref: string; openHref: string;
+}) {
+  const days = Array.from({ length: 7 }, (_, n) => addDays(today, n));
+  const short = (day: string) => printDay(day, { month: "short", day: "numeric" });
+
+  return (
+    <section aria-labelledby="calendar-title" className="rounded-xl border border-line bg-surface p-2 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-3">
+        <div>
+          <h2 id="calendar-title" className="section-title">This week</h2>
+          <p className="text-sm text-muted">{short(today)} to {short(days[6])}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={weekHref} className="link text-sm">List this week</Link>
+          <Link scroll={false} href={openHref} aria-expanded={false} className="btn btn-secondary">
+            <span aria-hidden="true" className="rotate-90"><Icon name="arrow" size={14} /></span>Show full month
+          </Link>
+        </div>
+      </div>
+      {!items && <p role="alert" className="empty mb-3">The calendar didn&apos;t load. The list below still works.</p>}
+      <ol className="grid gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-7">
+        {days.map((day) => {
+          const list = (items ?? []).filter((i) => i.day === day);
+          return (
+            <li key={day} className={`flex min-w-0 gap-3 bg-surface p-2 lg:flex-col lg:gap-2 lg:p-1.5 ${chosen === day ? "ring-2 ring-inset ring-ink" : ""}`}>
+              <Link href={dayHref(day)} aria-current={chosen === day ? "date" : undefined}
+                aria-label={`${printDay(day, { weekday: "long", month: "long", day: "numeric" })}${day === today ? ", today" : ""}: list this day`}
+                className={`flex w-14 shrink-0 flex-col items-center self-start rounded-lg py-1.5 transition-shadow hover:ring-2 hover:ring-inset hover:ring-edge lg:w-full ${day === today ? "bg-ink text-white" : "bg-blue-wash text-blue-ink"}`}>
+                <span className="text-xs font-medium">{day === today ? "Today" : printDay(day, { weekday: "short" })}</span>
+                <span className={`font-serif text-2xl leading-none ${day === today ? "text-white" : "text-ink"}`}>{Number(day.slice(8))}</span>
+              </Link>
+              {list.length ? (
+                <ul className="min-w-0 flex-1 space-y-1.5">
+                  {list.map((i) => (
+                    <li key={`${i.id}-${i.starts}`}>
+                      <Link href={`/events/${i.id}`} className="block rounded-md bg-bone px-2 py-1.5 text-sm leading-snug text-ink transition-colors hover:bg-blue-wash lg:px-1.5 lg:text-xs">
+                        <span className="block text-muted">{timeOnly(i.starts).replace(":00", "")}</span>
+                        <span className={`block break-words font-medium ${NOT_ON.includes(i.event_status) ? "line-through" : ""}`}>{i.title}</span>
+                        {NOT_ON.includes(i.event_status) && <span className="sr-only">, {i.event_status}</span>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : items && <p className="self-center text-sm text-muted lg:self-auto lg:text-center lg:text-xs">Nothing listed</p>}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="meta px-1 pt-2">Choose an event to open it, or a date to list that day below. Crossed-out events are cancelled or postponed.</p>
+    </section>
+  );
+}
+
 /**
  * A month at a glance. The next seven days are tinted, past days are greyed, and choosing a
  * day that hasn't passed lists its events below.
  */
-export function MonthCalendar({ month, today, items, chosen, firstMonth, lastMonth, monthHref, dayHref, weekHref }: {
+export function MonthCalendar({ month, today, items, chosen, firstMonth, lastMonth, monthHref, dayHref, weekHref, closeHref }: {
   month: string; today: string; items: CalendarItem[] | null; chosen: string | null; firstMonth: string; lastMonth: string;
-  monthHref: (m: string) => string; dayHref: (d: string) => string; weekHref: string;
+  monthHref: (m: string) => string; dayHref: (d: string) => string; weekHref: string; closeHref: string;
 }) {
   const { days } = monthGrid(month);
   const weekEnd = addDays(today, 6);
@@ -54,6 +115,9 @@ export function MonthCalendar({ month, today, items, chosen, firstMonth, lastMon
           {month !== firstMonth && <Link scroll={false} href={monthHref(firstMonth)} className="link">This month</Link>}
           <Link href={weekHref} className="inline-flex items-center gap-2 rounded-md bg-blue-wash px-3 py-1.5 font-medium text-blue-ink">
             <span aria-hidden="true" className="size-2 rounded-sm bg-blue-ink" />This week: {printDay(today, { month: "short", day: "numeric" })} to {printDay(weekEnd, { month: "short", day: "numeric" })}
+          </Link>
+          <Link scroll={false} href={closeHref} aria-expanded={true} className="btn btn-secondary">
+            <span aria-hidden="true" className="-rotate-90"><Icon name="arrow" size={14} /></span>Show this week only
           </Link>
         </div>
       </div>
@@ -79,7 +143,7 @@ export function MonthCalendar({ month, today, items, chosen, firstMonth, lastMon
               <span className="hidden w-full space-y-1 md:block">
                 {list.slice(0, SHOWN).map((i) => (
                   <span key={`${i.id}-${i.starts}`} className={`block rounded px-1 py-0.5 text-xs leading-tight ${past ? "text-muted" : thisWeek ? "bg-surface text-ink" : "bg-bone text-ink"}`}>
-                    <span className={`line-clamp-2 ${["cancelled", "postponed"].includes(i.event_status) ? "line-through" : ""}`}>
+                    <span className={`line-clamp-2 ${NOT_ON.includes(i.event_status) ? "line-through" : ""}`}>
                       <span className="text-muted">{timeOnly(i.starts).replace(":00", "")} </span>{i.title}
                     </span>
                   </span>

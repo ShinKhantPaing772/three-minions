@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { EventTools } from "@/components/EventTools";
-import { MonthCalendar, monthGrid, shiftMonth, type CalendarItem } from "@/components/MonthCalendar";
+import { MonthCalendar, monthGrid, shiftMonth, WeekCalendar, type CalendarItem } from "@/components/MonthCalendar";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { serverApi } from "@/lib/api";
@@ -12,7 +12,7 @@ import { pageMeta } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({ title: "Events", description: "What's on in Fergie, and who's making it happen.", path: "/events" });
 
-type Search = { when?: string; from?: string; to?: string; time?: string; free?: string; page?: string; month?: string };
+type Search = { when?: string; from?: string; to?: string; time?: string; free?: string; page?: string; month?: string; cal?: string };
 const PER_PAGE = 10;
 
 const times = (l: Listing) => `${timeOnly(l.starts)}${l.ends && l.ends.slice(0, 10) === l.starts.slice(0, 10) ? ` to ${timeOnly(l.ends)}` : ""}`;
@@ -52,11 +52,13 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
   const thisMonth = today.slice(0, 7);
   const lastMonth = shiftMonth(thisMonth, 12);
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? "") && sp.month! >= thisMonth && sp.month! <= lastMonth ? sp.month! : thisMonth;
-  const grid = monthGrid(month);
+  // The calendar shows this week until it's opened to a month. A link to a month opens it.
+  const open = sp.cal === "month" || !!sp.month;
+  const span = open ? monthGrid(month) : { first: today, last: addDays(today, 6) };
   const [events, calendar] = await Promise.all([
     serverApi<Ev[]>("/events"),
     // The list still works if the calendar can't be loaded.
-    serverApi<CalendarItem[]>(`/events/calendar?from=${grid.first}&to=${grid.last}`).catch(() => null),
+    serverApi<CalendarItem[]>(`/events/calendar?from=${span.first}&to=${span.last}`).catch(() => null),
   ]);
   const when: When = sp.when && sp.when in WHEN ? (sp.when as When) : "all";
   const time: TimeOfDay = sp.time && sp.time in TIMES ? (sp.time as TimeOfDay) : "any";
@@ -70,7 +72,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
 
   /** The address for a change of filter. Changing a filter starts again at page 1. */
   const link = (patch: Search) => {
-    const base: Search = { month: month === thisMonth ? undefined : month, when: when === "all" ? undefined : when, time: time === "any" ? undefined : time, free: free ? "1" : undefined,
+    const base: Search = { cal: open ? "month" : undefined, month: month === thisMonth ? undefined : month, when: when === "all" ? undefined : when, time: time === "any" ? undefined : time, free: free ? "1" : undefined,
       from: when === "custom" ? sp.from : undefined, to: when === "custom" ? sp.to : undefined };
     const next = new URLSearchParams(Object.entries({ ...base, ...patch }).filter(([, v]) => v) as [string, string][]);
     return next.size ? `/events?${next}` : "/events";
@@ -79,18 +81,24 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
   const heading = when === "custom"
     ? range.to === range.from ? printDay(range.from, { weekday: "long", month: "long", day: "numeric" }) : `${printDay(range.from)}${range.to ? ` to ${printDay(range.to)}` : " onwards"}`
     : WHEN[when];
+  const onCalendar = calendar && calendar.filter((i) => (!free || i.is_free) && startsAt(i.starts, time));
+  const chosenDay = when === "custom" && range.from === range.to ? range.from : null;
+  const dayHref = (d: string) => `${link({ when: "custom", from: d, to: d })}#listing`;
+  const weekHref = `${link({ when: "week", from: undefined, to: undefined })}#listing`;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader title="Events" action={<div className="flex flex-wrap items-center gap-2"><EventTools /></div>} />
 
       {/* The calendar follows the "free only" and time-of-day choices, like the list. */}
-      <MonthCalendar month={month} today={today} firstMonth={thisMonth} lastMonth={lastMonth}
-        items={calendar && calendar.filter((i) => (!free || i.is_free) && startsAt(i.starts, time))}
-        chosen={when === "custom" && range.from === range.to ? range.from : null}
-        monthHref={(m) => link({ month: m === thisMonth ? undefined : m })}
-        dayHref={(d) => `${link({ when: "custom", from: d, to: d })}#listing`}
-        weekHref={`${link({ when: "week", from: undefined, to: undefined })}#listing`} />
+      {open ? (
+        <MonthCalendar month={month} today={today} items={onCalendar} chosen={chosenDay} firstMonth={thisMonth} lastMonth={lastMonth}
+          monthHref={(m) => link({ month: m === thisMonth ? undefined : m })} dayHref={dayHref} weekHref={weekHref}
+          closeHref={link({ cal: undefined, month: undefined })} />
+      ) : (
+        <WeekCalendar today={today} items={onCalendar} chosen={chosenDay} dayHref={dayHref} weekHref={weekHref}
+          openHref={link({ cal: "month" })} />
+      )}
 
       <section aria-label="Filter events" className="space-y-3">
         <div className="-mx-4 flex max-w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] sm:mx-0 sm:max-w-full sm:flex-wrap sm:px-0" role="group" aria-label="Date range">
@@ -105,6 +113,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
             <input type="hidden" name="when" value="custom" />
             {time !== "any" && <input type="hidden" name="time" value={time} />}
             {free && <input type="hidden" name="free" value="1" />}
+            {open && <input type="hidden" name="cal" value="month" />}
             {month !== thisMonth && <input type="hidden" name="month" value={month} />}
             <div><label htmlFor="from" className="label">From</label>
               <input id="from" name="from" type="date" min={today} defaultValue={range.from} required className="field !w-auto" /></div>
@@ -124,7 +133,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
             className={free ? "chip border-green-ink bg-green-wash font-medium text-green-ink hover:bg-green-wash" : "chip"}>
             <span className={`size-1.5 rounded-full ${free ? "bg-green-ink" : "bg-edge"}`} />Free only
           </Link>
-          {filtered && <Link scroll={false} href={month === thisMonth ? "/events" : `/events?month=${month}`} className="link text-sm">Clear filters</Link>}
+          {filtered && <Link scroll={false} href={link({ when: undefined, from: undefined, to: undefined, time: undefined, free: undefined })} className="link text-sm">Clear filters</Link>}
         </div>
         {time !== "any" && <p className="meta">{TIMES[time]}: {TIME_HINT[time]}.</p>}
       </section>
