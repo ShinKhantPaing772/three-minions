@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/PageHeader";
 import { serverApi } from "@/lib/api";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Notices", description: "Official notices from the Town of Fergie: closures, outages, water and parking." };
+export const metadata: Metadata = pageMeta({ title: "Notices", description: "Official notices from the Town of Fergie: closures, outages, water and parking.", path: "/notices" });
 
 export type Notice = { id: string; kind: string; severity: string; issued: string; expires?: string | null; resolved?: string | null;
   street?: string; neighbourhood?: string; text: string; source: string };

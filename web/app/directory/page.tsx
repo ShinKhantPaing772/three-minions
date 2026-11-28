@@ -8,8 +8,9 @@ import { PageHeader } from "@/components/PageHeader";
 import { OpenBadge } from "@/components/OpenBadge";
 import { Track } from "@/components/Track";
 import { SearchBox } from "@/components/SearchBox";
+import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Directory", description: "Every business in Fergie: search, browse, see who's open." };
+export const metadata: Metadata = pageMeta({ title: "Directory", description: "Every business in Fergie: search, browse, see who's open.", path: "/directory" });
 
 type Search = { q?: string; category?: string; open?: string };
 
