@@ -82,7 +82,12 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           {ended && <span className="tag tag-plain">This date has passed</span>}
           {e.type && <span className="tag tag-plain">{e.type.replace(/_/g, " ")}</span>}
         </div>
-        <h1 className="page-title">{e.title}</h1>
+        {/* The flyer button sits beside the title, and drops under it where there isn't room. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <h1 className="page-title min-w-0 flex-1 basis-64 break-words">{e.title}</h1>
+          {/* Nothing to pin up once a date has passed. */}
+          {!ended && <Link href={`/events/${e.id}/flyer`} className="btn btn-secondary">Print a flyer</Link>}
+        </div>
       </header>
 
       {e.event_status === "cancelled" && <p className="rounded-lg bg-red-wash px-4 py-3 text-sm font-medium text-red-ink">This event is cancelled.</p>}
