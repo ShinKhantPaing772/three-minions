@@ -23,3 +23,88 @@ def test_personal_info_report_hides_reply_at_once(client):
     rid = post["replies"][0]["id"]
     client.post(f"/api/v1/board/replies/{rid}/report", headers=token(client, "resident"), json={"reason": "personal_info"})
     assert all(r["id"] != rid for r in client.get("/api/v1/board/post_001").json()["replies"])
+
+
+def _post_with_thread(client):
+    """An approved post and a second-level reply on it, from the seed."""
+    for p in client.get("/api/v1/board", params={"limit": 100}).json()["items"]:
+        full = client.get(f"/api/v1/board/{p['id']}").json()
+        deep = [r for r in full["replies"] if r["depth"] == 2]
+        if deep:
+            return full, deep[0]
+    raise AssertionError("seed has no second-level reply")
+
+
+def test_reply_to_reply_stays_two_levels_deep(client):
+    h = token(client, "resident")
+    post, deep = _post_with_thread(client)
+    r = client.post(f"/api/v1/board/{post['id']}/replies", headers=h,
+                    json={"text": "Same here", "parent_reply_id": deep["id"]})
+    assert r.status_code == 201
+    assert r.json()["depth"] == 2 and r.json()["parent_reply_id"] == deep["parent_reply_id"]
+
+
+def test_reply_parent_must_be_on_same_post(client):
+    h = token(client, "resident")
+    post, deep = _post_with_thread(client)
+    other = next(p for p in client.get("/api/v1/board").json()["items"] if p["id"] != post["id"])
+    r = client.post(f"/api/v1/board/{other['id']}/replies", headers=h,
+                    json={"text": "Wrong thread", "parent_reply_id": deep["id"]})
+    assert r.status_code == 422
+    r = client.post(f"/api/v1/board/{other['id']}/replies", headers=h,
+                    json={"text": "Ghost", "parent_reply_id": "rep_missing"})
+    assert r.status_code == 422
+
+
+def test_author_can_edit_own_reply_only(client):
+    resident, owner = token(client, "resident"), token(client, "owner")
+    post, _ = _post_with_thread(client)
+    rid = client.post(f"/api/v1/board/{post['id']}/replies", headers=resident, json={"text": "Typo hre"}).json()["id"]
+
+    assert client.patch(f"/api/v1/board/replies/{rid}", json={"text": "x"}).status_code == 401
+    assert client.patch(f"/api/v1/board/replies/{rid}", headers=owner, json={"text": "Hijack"}).status_code == 403
+    r = client.patch(f"/api/v1/board/replies/{rid}", headers=resident, json={"text": "Typo here"})
+    assert r.status_code == 200 and r.json()["edited"]
+
+    shown = next(x for x in client.get(f"/api/v1/board/{post['id']}").json()["replies"] if x["id"] == rid)
+    assert shown["text"] == "Typo here" and shown["edited"]
+    assert "history" not in shown and "author_user_id" not in shown
+
+
+def test_my_replies_lists_only_own_ids(client):
+    resident, owner = token(client, "resident"), token(client, "owner")
+    post, _ = _post_with_thread(client)
+    rid = client.post(f"/api/v1/board/{post['id']}/replies", headers=resident, json={"text": "Mine"}).json()["id"]
+    assert client.get(f"/api/v1/board/{post['id']}/replies/mine").status_code == 401
+    assert rid in client.get(f"/api/v1/board/{post['id']}/replies/mine", headers=resident).json()["reply_ids"]
+    assert rid not in client.get(f"/api/v1/board/{post['id']}/replies/mine", headers=owner).json()["reply_ids"]
+
+
+def test_reply_hidden_by_report_cannot_be_edited(client):
+    resident = token(client, "resident")
+    post, _ = _post_with_thread(client)
+    rid = client.post(f"/api/v1/board/{post['id']}/replies", headers=resident, json={"text": "Oops"}).json()["id"]
+    client.post(f"/api/v1/board/replies/{rid}/report", headers=token(client, "admin"), json={"reason": "personal_info"})
+    assert client.patch(f"/api/v1/board/replies/{rid}", headers=resident, json={"text": "Hidden now"}).status_code == 409
+
+
+def test_author_can_delete_own_reply_only(client):
+    resident, owner = token(client, "resident"), token(client, "owner")
+    post, _ = _post_with_thread(client)
+    rid = client.post(f"/api/v1/board/{post['id']}/replies", headers=resident, json={"text": "Never mind"}).json()["id"]
+    assert client.delete(f"/api/v1/board/replies/{rid}").status_code == 401
+    assert client.delete(f"/api/v1/board/replies/{rid}", headers=owner).status_code == 403
+    assert client.delete(f"/api/v1/board/replies/{rid}", headers=resident).status_code == 200
+    assert all(r["id"] != rid for r in client.get(f"/api/v1/board/{post['id']}").json()["replies"])
+    assert client.delete(f"/api/v1/board/replies/{rid}", headers=resident).status_code == 404
+    assert client.patch(f"/api/v1/board/replies/{rid}", headers=resident, json={"text": "Back"}).status_code == 404
+
+
+def test_deleted_reply_with_answers_leaves_empty_placeholder(client):
+    resident, owner = token(client, "resident"), token(client, "owner")
+    post, _ = _post_with_thread(client)
+    top = client.post(f"/api/v1/board/{post['id']}/replies", headers=resident, json={"text": "Who has a ladder?"}).json()["id"]
+    client.post(f"/api/v1/board/{post['id']}/replies", headers=owner, json={"text": "I do", "parent_reply_id": top})
+    client.delete(f"/api/v1/board/replies/{top}", headers=resident)
+    shown = next(r for r in client.get(f"/api/v1/board/{post['id']}").json()["replies"] if r["id"] == top)
+    assert shown["deleted"] and shown["text"] is None and shown["author"] is None

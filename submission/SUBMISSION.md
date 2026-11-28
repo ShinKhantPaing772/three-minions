@@ -36,7 +36,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - API (FastAPI + SQLAlchemy): [`api/app/`](../api/app). Routers are in [`api/app/routers/`](../api/app/routers), and role checks are in [`api/app/core/security.py`](../api/app/core/security.py).
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
-- Tests: [`api/tests/`](../api/tests). 52 tests cover roles, the queue, claims, the board, insights privacy, open-now and server restarts.
+- Tests: [`api/tests/`](../api/tests). 59 tests cover roles, the queue, claims, the board, reply edits and deletes, insights privacy, open-now and server restarts.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
@@ -104,7 +104,7 @@ All three services are on free plans. Render's free plan puts the API to sleep a
 | C1. Logins, with roles enforced on the server | Yes | Sign-up at `/signup`, demo buttons at `/login`. Server guards are `require_admin` and `is_verified_owner` in `api/app/core/security.py`, tested in `api/tests/test_admin.py` and `test_claims.py` | TODO |
 | C2. Business directory, useful without logging in | Yes | `/directory`: search, category chips, an "Open now" filter that handles overnight hours, holiday exceptions and seasonal closures. Business pages link straight out to phone, website, booking and map | TODO |
 | C3. Claimable business pages that verified owners can edit | Yes | "I own this business" on any unclaimed page; the admin verifies it in the queue. A verified owner's edits go live at once. Every fact shows its source and date, with history at `/api/v1/businesses/{id}/facts` | TODO |
-| C4. Community board, with shareable posts | Yes | `/board`. Posts wait for review. Each post has its own share preview (Open Graph), a Share button and a printable QR flyer | TODO |
+| C4. Community board, with shareable posts | Yes | `/board`. Posts wait for review. Replies are threaded two levels deep (you can answer a reply), and authors can edit or delete their own replies. Each post has its own share preview (Open Graph), a Share button and a printable QR flyer | TODO |
 | C5. Admin review queue | Yes | `/admin/queue` covers claims, suggested edits, reported mistakes, removal requests, reported replies, events, creator work and new board posts. Admin routes return 403 to everyone else | TODO |
 
 ---
@@ -155,6 +155,7 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 
 **Hard calls we made**
 - **Hiding a reply on one report.** A reply reported as sharing someone's personal information is hidden at once, before an admin sees it. The seed plants a reply naming "the yellow house at the end of River Road". We chose protecting the person over keeping the reply visible. The cost is that one false report can hide a fair reply until an admin restores it.
+- **Replies and reply edits go live without review.** New posts wait for an admin, but replies are short and conversational, so they appear at once and rely on reports. Authors can edit only their own visible replies. The server keeps the old text for admins, and a report keeps a snapshot of what was reported, so editing after a report can't hide it. A reply already hidden by a report can't be edited. Deleting a reply wipes its text; if others answered it, a "deleted by its author" line keeps their answers in place. A report filed before the delete keeps its snapshot for the admin. The cost is that someone could post something fine and change it to something worse later; a report on the new text catches that.
 - **The Empty Storefront is public.** We could have sold it to the BIA (Business Improvement Area). We made it public so any resident thinking of opening a shop sees the same evidence. That gives up a revenue line, which we'd rebuild from paid owner analytics instead.
 - **Counting without consent.** Declining still counts the visit as an anonymous total, so the town's numbers aren't skewed toward people who click "Accept". It never counts as a person.
 - **Claims on owned businesses.** A claim on a business that already has a verified owner is shown to the admin with a warning, not refused. Real sales happen; the seed's "I bought the business from Doug Hartley" claim is one. Verification stays a human decision.
