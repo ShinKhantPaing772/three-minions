@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BusinessActions } from "@/components/BusinessActions";
+import { BusinessEditProvider, EditableAmenities, EditableContact, EditableHours, EditableText, EditBar } from "@/components/BusinessEdit";
 import { Icon } from "@/components/Icon";
 import { AMENITIES, notOffered, offered } from "@/lib/amenities";
 import { OpenBadge } from "@/components/OpenBadge";
@@ -90,7 +91,11 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   const town = b.geo ? await serverApi<{ places: MapPlace[] }>("/town").catch(() => null) : null;
   const mapUrl = b.geo ? `https://www.openstreetmap.org/?mlat=${b.geo.lat}&mlon=${b.geo.lon}#map=18/${b.geo.lat}/${b.geo.lon}` : null;
 
+  const now = { description: b.description ?? null, phone: b.phone ?? null, website: b.website ?? null, booking_url: b.booking_url ?? null,
+    hours_note: b.hours_note ?? null, hours: b.hours ?? null, owner_text: b.owner_content?.text ?? null, attributes: b.attributes ?? null };
+
   return (
+    <BusinessEditProvider id={b.id} now={now}>
     <article className="mx-auto max-w-4xl space-y-10">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(b)).replace(/</g, "\\u003c") }} />
       <header className="rise space-y-4 border-b border-line pb-8">
@@ -100,24 +105,30 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           <OpenBadge b={b} />
           {b.claim_status === "verified" && <span className="tag tag-blue">Run by a verified owner</span>}
         </div>
+        <EditableContact>
         <div className="flex flex-wrap gap-2 pt-2">
           {b.phone && <a data-contact="call" href={`tel:${b.phone}`} className="btn btn-primary"><Icon name="phone" />Call {b.phone}</a>}
           {b.website && <a data-contact="website" href={b.website} rel="noopener" className="btn btn-secondary"><Icon name="globe" />Website</a>}
           {b.booking_url && <a data-contact="booking" href={b.booking_url} rel="noopener" className="btn btn-secondary"><Icon name="calendar" />Book</a>}
           {mapUrl && <a data-contact="directions" href={mapUrl} rel="noopener" className="btn btn-secondary"><Icon name="pin" />Map</a>}
         </div>
+        </EditableContact>
       </header>
 
       <div className="grid items-start gap-4 md:grid-cols-5">
-        <div className="space-y-4 md:col-span-3">
-          {b.description && <div className="card"><p>{b.description}</p><Source facts={facts} field="description" /></div>}
-          {b.owner_content?.text && (
-            <blockquote className="card bg-bone">
-              <p className="font-serif text-xl leading-snug tracking-tight text-ink">{b.owner_content.text}</p>
-              <footer className="meta mt-3">From the owner, {b.owner_content.edited}</footer>
-            </blockquote>
-          )}
-          <Amenities b={b} facts={facts} />
+        <div className="min-w-0 space-y-4 md:col-span-3">
+          <EditableText field="description" label="Description" maxLength={2000} hint="What you sell or do, in a few sentences.">
+            {b.description && <div className="card"><p>{b.description}</p><Source facts={facts} field="description" /></div>}
+          </EditableText>
+          <EditableText field="owner_text" label="A message from you" maxLength={2000} rows={3} hint="Shown as &quot;From the owner&quot; with today's date. Leave it empty to show no message.">
+            {b.owner_content?.text && (
+              <blockquote className="card bg-bone">
+                <p className="font-serif text-xl leading-snug tracking-tight text-ink">{b.owner_content.text}</p>
+                <footer className="meta mt-3">From the owner, {b.owner_content.edited}</footer>
+              </blockquote>
+            )}
+          </EditableText>
+          <EditableAmenities><Amenities b={b} facts={facts} /></EditableAmenities>
           <section className="card space-y-2 text-sm">
             <h2 className="section-title">Where</h2>
             <p>{b.address?.street}, Fergie</p>
@@ -133,6 +144,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           </section>
         </div>
 
+        <EditableHours>
         <section className="card space-y-3 md:col-span-2">
           <div>
             <h2 className="section-title">Hours</h2>
@@ -153,11 +165,14 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
             </table>
           ) : <p className="text-sm text-muted">Hours not known.</p>}
         </section>
+        </EditableHours>
       </div>
 
       <Track event="page_view" businessId={b.id} />
-      <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} hours={b.hours} attributes={b.attributes} />
+      <BusinessActions id={b.id} name={b.name} claimStatus={b.claim_status} />
+      <EditBar />
       <p className="meta">Last updated {facts.last_updated ?? b.last_updated}. Every fact shows where it came from.</p>
     </article>
+    </BusinessEditProvider>
   );
 }

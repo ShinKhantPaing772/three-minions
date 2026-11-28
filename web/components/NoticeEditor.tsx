@@ -87,7 +87,7 @@ export function NoticeEditor({ notice, areas, severities }: { notice: Notice; ar
         <label htmlFor="n-text" className="label">What residents need to know</label>
         <textarea id="n-text" required minLength={3} maxLength={600} rows={3} className="field" value={f.text} onChange={(e) => set("text", e.target.value)} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
         <div>
           <label htmlFor="n-severity" className="label">Severity</label>
           <input id="n-severity" required maxLength={32} list="n-severities" className="field" value={f.severity} onChange={(e) => set("severity", e.target.value)} />
@@ -119,8 +119,8 @@ export function NoticeEditor({ notice, areas, severities }: { notice: Notice; ar
         </div>
         <div>
           <label htmlFor="n-resolved" className="label">Resolved</label>
-          <div className="flex gap-2">
-            <input id="n-resolved" type="datetime-local" className="field" value={f.resolved} onChange={(e) => set("resolved", e.target.value)} />
+          <div className="flex min-w-0 gap-2">
+            <input id="n-resolved" type="datetime-local" className="field min-w-0 flex-1" value={f.resolved} onChange={(e) => set("resolved", e.target.value)} />
             {f.resolved
               ? <button type="button" className="btn btn-secondary" onClick={() => set("resolved", "")}>Clear</button>
               : <button type="button" className="btn btn-secondary" onClick={() => set("resolved", nowLocal())}>Now</button>}
@@ -182,7 +182,7 @@ export function NewNotice({ kinds, areas }: { kinds: string[]; areas: Area[] }) 
         <h2 className="section-title">New notice</h2>
         <p className="meta">Admins only. Set a start time ahead to schedule it.</p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
         <div>
           <label htmlFor="new-kind" className="label">Kind</label>
           <select id="new-kind" className="field" value={f.kind} onChange={(e) => set("kind", e.target.value)}>
@@ -198,7 +198,7 @@ export function NewNotice({ kinds, areas }: { kinds: string[]; areas: Area[] }) 
         <label htmlFor="new-text" className="label">What residents need to know</label>
         <textarea id="new-text" required minLength={3} maxLength={600} rows={3} className="field" value={f.text} onChange={(e) => set("text", e.target.value)} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
         <div>
           <label htmlFor="new-street" className="label">Street</label>
           <input id="new-street" maxLength={80} list="new-streets" className="field" value={f.street} onChange={(e) => set("street", e.target.value)} />

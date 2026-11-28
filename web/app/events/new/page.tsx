@@ -67,8 +67,8 @@ function NewEvent() {
           : suggesting ? "Know about something happening in Fergie? An admin checks every suggestion before it appears. Once it's listed, use Report a mistake to ask for changes."
           : "An admin checks every new event before it appears."}</p>
         {!admin && !!choices.organizers.length && (
-          <p className="text-sm">{suggesting ? <Link href="/events/new" className="link">Add one for your own business or group instead</Link>
-            : <Link href="/events/new?suggest=1" className="link">Suggest an event someone else is running</Link>}</p>
+          <p className="text-sm">{suggesting ? <Link href="/events/new" className="tap link">Add one for your own business or group instead</Link>
+            : <Link href="/events/new?suggest=1" className="tap link">Suggest an event someone else is running</Link>}</p>
         )}
       </PageHeader>
       {asked && <p className="rounded-md bg-blue-wash px-3 py-2 text-sm text-blue-ink"><strong>The request: </strong>{asked.details}</p>}

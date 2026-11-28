@@ -158,6 +158,19 @@ main:has(.review-book) { padding-top: 1.25rem !important; }
 /* Kept close to the size of the site name above it. */
 .roomy .page-title { font-size: clamp(1.625rem, 4vw, 2rem); line-height: 1.2; }
 
+/* Phones and touch screens. */
+/* Inputs at 16px: below that, iPhone zooms the whole page in when one is tapped. */
+@media (max-width: 639.98px), (pointer: coarse) {
+  .field { font-size: 1rem; }
+}
+/* A bigger touch area for a small link that stands on its own, without moving anything around it. */
+.tap { position: relative; }
+.tap::before { content: ""; position: absolute; inset: -0.75rem -0.5rem; }
+/* The main menu scrolls sideways on a phone. A fade at an edge says there's more that way. */
+.nav-scroll[data-more~="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+.nav-scroll[data-more~="left"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); }
+.nav-scroll[data-more~="left"][data-more~="right"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
+
 @media print {
   header, nav, footer { display: none !important; }
   body { background: #fff; color: #000; }

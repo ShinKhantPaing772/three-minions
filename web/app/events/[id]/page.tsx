@@ -147,9 +147,9 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr]">
+    <div className="grid gap-1 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
       <dt className="text-base text-muted">{label}</dt>
-      <dd className="text-base font-medium text-ink">{children}</dd>
+      <dd className="min-w-0 break-words text-base font-medium text-ink">{children}</dd>
     </div>
   );
 }

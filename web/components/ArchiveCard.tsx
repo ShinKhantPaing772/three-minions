@@ -38,7 +38,7 @@ export function ArchiveCard({ it, organizers }: { it: Item; organizers: Record<s
         {facts.length > 0 && (
           <dl className="divide-y divide-line rounded-md border border-line px-3 text-sm">
             {facts.map((f) => (
-              <div key={f.label} className="grid gap-1 py-2 sm:grid-cols-[8.5rem_1fr]">
+              <div key={f.label} className="grid gap-1 py-2 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
                 <dt className="text-muted">{f.label}</dt>
                 <dd className="min-w-0 whitespace-pre-line break-words text-ink">{readable(f.field ?? "", f.value)}</dd>
               </div>

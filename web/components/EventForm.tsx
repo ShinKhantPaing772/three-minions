@@ -64,7 +64,7 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
       <Field id="ev-title" label="Title">
         <input id="ev-title" required minLength={3} maxLength={120} className="field" value={f.title} onChange={(e) => set("title", e.target.value)} />
       </Field>
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 [&>*]:min-w-0">
         <Field id="ev-organizer" label="Organized by">
           <select id="ev-organizer" required className="field" value={f.organizer.kind ? `${f.organizer.kind}:${f.organizer.id}` : ""}
             onChange={(e) => { const [kind, id] = e.target.value.split(":"); set("organizer", { kind: kind ?? "", id: id ?? "" }); }}>
@@ -89,7 +89,7 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
         <textarea id="ev-description" rows={5} maxLength={2000} className="field" value={f.description} onChange={(e) => set("description", e.target.value)} />
       </Field>
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 [&>*]:min-w-0">
         <Field id="ev-starts" label="Starts" hint="Fergie time.">
           <input id="ev-starts" type="datetime-local" required disabled={repeats} className="field" value={f.starts ?? ""} onChange={(e) => set("starts", e.target.value)} />
         </Field>
@@ -139,7 +139,7 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
         )}
       </fieldset>
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 [&>*]:min-w-0">
         <Field id="ev-ages" label="Ages (optional)">
           <input id="ev-ages" maxLength={20} placeholder="12+" className="field" value={f.age_range ?? ""} onChange={(e) => set("age_range", e.target.value)} />
         </Field>
