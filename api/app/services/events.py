@@ -29,7 +29,28 @@ TYPES = ("class", "festival", "fundraiser", "kids", "market", "meeting", "music"
 LOCAL_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d")
 # What an editor can change. Everything else on a record stays as it is.
 EDITABLE = ("title", "type", "description", "starts", "ends", "location_text", "attendance_mode", "online_url",
-            "organizer", "is_free", "tickets", "age_range", "rsvp_url", "capacity")
+            "organizer", "is_free", "tickets", "age_range", "rsvp_url", "capacity", "features")
+# What an event offers, so anyone can tell before they go whether it works for them. A fixed list,
+# not free text: every event describes itself the same way, whoever runs it and whether or not they pay.
+# The organizer says these are true; the page says so too.
+FEATURES = {
+    "food_free": "Free food",
+    "food_for_sale": "Food for sale",
+    "vegetarian": "Vegetarian options",
+    "allergy_info": "Ingredients and allergens listed",
+    "step_free": "Step-free access",
+    "accessible_washroom": "Accessible washroom",
+    "seating": "Seating available",
+    "quiet_space": "Quiet space",
+    "asl": "ASL interpretation",
+    "french": "In French or bilingual",
+    "family": "Family friendly",
+    "childcare": "Childcare on site",
+    "pay_what_you_can": "Pay what you can",
+    "free_parking": "Free parking",
+    "bike_parking": "Bike parking",
+    "dogs": "Dogs welcome",
+}
 STATUS_ACTIONS = {"cancel": "cancelled", "postpone": "postponed"}
 
 
@@ -118,6 +139,15 @@ class EventIn(BaseModel):
     age_range: str | None = Field(None, max_length=20)
     rsvp_url: str | None = Field(None, max_length=500)
     capacity: int | None = Field(None, ge=1, le=100_000)
+    features: list[str] = Field(default_factory=list, max_length=len(FEATURES))
+
+    @field_validator("features")
+    @classmethod
+    def known_features(cls, v: list[str]) -> list[str]:
+        unknown = [f for f in v if f not in FEATURES]
+        if unknown:
+            raise ValueError(f"Unknown options: {', '.join(unknown)}")
+        return [f for f in FEATURES if f in v]  # one of each, always in the list's order
 
     @field_validator("starts", "ends")
     @classmethod
@@ -186,7 +216,8 @@ def as_form(e: dict) -> dict:
     return {**{k: e.get(k) for k in EDITABLE}, "description": e.get("description") or "",
             "starts": local_time(e.get("starts")), "ends": local_time(e.get("ends")),
             "attendance_mode": e.get("attendance_mode") or "in_person", "is_free": bool(e.get("is_free")),
-            "tickets": [{"name": t["name"], "price": t["price"]} for t in e.get("tickets") or []]}
+            "tickets": [{"name": t["name"], "price": t["price"]} for t in e.get("tickets") or []],
+            "features": [f for f in FEATURES if f in (e.get("features") or [])]}
 
 
 def check_organizer(db: Session, organizer: dict) -> None:

@@ -514,3 +514,80 @@ def test_a_group_organiser_is_labelled_on_their_groups_event(client):
     eid = create_live(client, admin, organizer={"kind": "group", "id": group})
     client.post(f"{API}/events/{eid}/comments", headers=headers, json={"text": "Bring boots"})
     assert [c["from_organizer"] for c in client.get(f"{API}/events/{eid}/comments").json()] == [True]
+
+
+# ---- Options and editing your own waiting request ---------------------------
+
+def _my_waiting(client, headers, title):
+    return next(r for r in client.get(f"{API}/requests/mine", headers=headers).json()
+                if r.get("event_title") == title and r["status"] == "pending")
+
+
+def test_events_carry_only_known_options_in_a_fixed_order(client):
+    h = who(client)
+    eid = create_live(client, h["admin"], title="Soup supper", features=["step_free", "food_free", "food_free"])
+    assert client.get(f"{API}/events/{eid}").json()["features"] == ["food_free", "step_free"]
+    bad = client.post(f"{API}/events", headers=h["admin"], json={"event": form(features=["vip_lounge"])})
+    assert bad.status_code == 422
+    assert "food_free" in client.get(f"{API}/event-organizers", headers=h["owner"]).json()["features"]
+
+
+def test_a_suggestion_can_be_changed_again_and_again_until_decided(client):
+    h = who(client)
+    # Earlier tests fill the demo resident's quota of waiting suggestions, so another resident sends this one.
+    h["resident"], _ = group_organiser()
+    sent = form(title="Carol sing", organizer={"kind": "community", "id": "x", "name": "Kirk Street neighbours"})
+    assert client.post(f"{API}/event-suggestions", headers=h["resident"], json={"event": sent}).status_code == 202
+    req = _my_waiting(client, h["resident"], "Carol sing")
+    assert req["editable"]
+    url = f"{API}/event-requests/{req['id']}"
+
+    page = client.get(url, headers=h["resident"]).json()
+    assert page["suggested"] and page["event"]["title"] == "Carol sing" and "food_free" in page["features"]
+    first = client.put(url, headers=h["resident"], json={"event": {**page["event"], "features": ["food_free"]}})
+    assert first.status_code == 200
+    second = client.put(url, headers=h["resident"], json={"event": {**page["event"], "title": "Carol sing and cocoa",
+                                                                   "features": ["food_free", "family"]}})
+    assert second.status_code == 200
+    assert client.get(url, headers=h["resident"]).json()["revisions"] == 2
+
+    item = next(i for i in queue(client, h["admin"]) if i["id"] == req["id"])
+    assert decide(client, h["admin"], item["id"], "approve").status_code == 200
+    live = next(e for e in client.get(f"{API}/events").json() if e["title"] == "Carol sing and cocoa")
+    assert live["features"] == ["food_free", "family"]
+    # Once decided, it's settled.
+    assert client.put(url, headers=h["resident"], json={"event": page["event"]}).status_code == 409
+
+
+def test_only_the_sender_can_see_or_change_a_request(client):
+    h = who(client)
+    client.post(f"{API}/events", headers=h["owner"], json={"event": form(title="Bread basics")})
+    req = _my_waiting(client, h["owner"], "Bread basics")
+    url = f"{API}/event-requests/{req['id']}"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=h["resident"]).status_code == 404
+    assert client.put(url, headers=h["resident"], json={"event": form(title="Hijacked")}).status_code == 404
+    assert client.put(url, headers=h["admin"], json={"event": form(title="Hijacked")}).status_code == 404
+    # The owner can't move their request to an organizer they don't run.
+    moved = form(title="Bread basics", organizer={"kind": "business", "id": "hartley-plumbing"})
+    assert client.put(url, headers=h["owner"], json={"event": moved}).status_code == 403
+    assert client.put(url, headers=h["owner"], json={"event": form(title="Bread basics")}).status_code == 422  # nothing changed
+
+
+def test_a_waiting_edit_can_be_changed_and_still_needs_review(client):
+    h = who(client)
+    page = client.get(f"{API}/events/{MINE}/manage", headers=h["owner"]).json()
+    r = client.put(f"{API}/events/{MINE}", headers=h["owner"],
+                   json={"event": {**page["event"], "description": "First try."}, "base_version": page["version"]})
+    assert r.status_code == 200 and r.json()["status"] == "pending"
+    req = next(x for x in client.get(f"{API}/requests/mine", headers=h["owner"]).json()
+               if x.get("event_id") == MINE and x.get("action") == "edit" and x["status"] == "pending")
+    url = f"{API}/event-requests/{req['id']}"
+    mine = client.get(url, headers=h["owner"]).json()
+    assert mine["event"]["description"] == "First try."
+    again = client.put(url, headers=h["owner"], json={"event": {**mine["event"], "description": "Second try.", "features": ["seating"]}})
+    assert again.status_code == 200
+    item = next(i for i in queue(client, h["admin"]) if i["id"] == req["id"])
+    assert {p["field"] for p in item["preview"]} == {"description", "features"}
+    assert client.get(f"{API}/events/{MINE}").json()["description"] != "Second try."  # not live until approved
+    decide(client, h["admin"], req["id"], "reject", "Testing")

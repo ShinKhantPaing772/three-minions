@@ -48,6 +48,7 @@ def _event_out(e: dict, names: dict) -> dict:
     return {k: e.get(k) for k in ("id", "title", "type", "starts", "ends", "location_text", "description", "is_free",
                                    "tickets", "event_status", "previous_starts", "rsvp_url", "online_url", "attendance_mode",
                                    "age_range", "recurrence", "capacity", "last_updated")} | {
+        "features": [f for f in ev.FEATURES if f in (e.get("features") or [])],
         "venue": _venue(names, e.get("venue")), "organizer": _ref(names, e.get("organizer"))}
 
 
@@ -137,7 +138,7 @@ def event(event_id: str, db: Session = Depends(get_db)):
 
 @router.get("/event-organizers")
 def event_organizers(user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
-    return {"types": list(ev.TYPES), "organizers": ev.organizer_choices(db, user)}
+    return {"types": list(ev.TYPES), "features": ev.FEATURES, "organizers": ev.organizer_choices(db, user)}
 
 
 @router.get("/my-events")
@@ -328,7 +329,7 @@ def suggestion_choices(user: User = Depends(require_signed_in), db: Session = De
     """Who a suggested event can be said to be organized by. All of these names are already public."""
     businesses = db.scalars(select(Business).where(Business.status == "open").order_by(Business.name)).all()
     groups = db.scalars(select(Record).where(Record.collection == "groups")).all()
-    return {"types": list(ev.TYPES),
+    return {"types": list(ev.TYPES), "features": ev.FEATURES,
             "organizers": [{"kind": "business", "id": b.id, "name": b.name} for b in businesses]
             + [{"kind": "group", "id": g.id, "name": g.data.get("name")} for g in sorted(groups, key=lambda g: g.data.get("name") or "")]}
 
@@ -362,6 +363,92 @@ def suggest_event(body: SuggestionIn, request: Request,
     item.business_id = None
     db.commit()
     return {"status": "pending", "id": event_id, "message": "Thanks. An admin will check your suggestion before it appears."}
+
+
+# ---- Changing your own waiting request -------------------------------------
+# Until an admin decides, whoever sent a new event, a suggestion or an edit can keep changing it.
+# The admin always reviews the latest version; earlier ones are kept on the request.
+
+EDITABLE_REQUESTS = ("create", "edit")
+
+
+def _my_waiting_request(db: Session, user: User, item_id: str) -> ReviewItem:
+    item = db.get(ReviewItem, item_id)
+    # Someone else's request looks the same as one that doesn't exist.
+    if item is None or item.kind != "event" or item.submitted_by != user.id or item.data.get("action") not in EDITABLE_REQUESTS:
+        raise HTTPException(404, "No event request of yours with that id")
+    if item.status != "pending":
+        raise HTTPException(409, "An admin has already decided this request, so it can't be changed")
+    return item
+
+
+def _choices(db: Session, user: User, suggested: bool) -> dict:
+    return suggestion_choices(user, db) if suggested else event_organizers(user, db)
+
+
+@router.get("/event-requests/{item_id}")
+def my_request(item_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """A waiting request, in the shape the form edits, with the same choices the form had."""
+    item = _my_waiting_request(db, user, item_id)
+    d = item.data
+    if d["action"] == "create":
+        event = ev.as_form(d["proposed"])
+    else:
+        record = ev.get_event(db, d["event_id"])
+        event = ev.as_form({**ev.with_place(record.data, ev.venue_name(db, record.data)), **d["proposed"]})
+    return {"id": item.id, "action": d["action"], "suggested": bool(d.get("suggested")), "event_id": d.get("event_id"),
+            "event": event, "revisions": len(d.get("revisions") or []), "revised": d.get("revised"),
+            "repeats": d["action"] == "edit" and bool(ev.get_event(db, d["event_id"]).data.get("recurrence")),
+            **_choices(db, user, bool(d.get("suggested")))}
+
+
+class RequestEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event: ev.EventIn
+
+
+@router.put("/event-requests/{item_id}")
+def change_my_request(item_id: str, body: RequestEdit, request: Request,
+                      user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    item = _my_waiting_request(db, user, item_id)
+    limit(request, "event-request-edit", 30, 3600)
+    d = item.data
+    fields = ev.as_fields(body.event)
+    ev.check_organizer(db, fields["organizer"])
+    if d["action"] == "create":
+        # The same rules as sending it the first time.
+        if d.get("suggested"):
+            if fields["organizer"]["kind"] == "town":
+                raise HTTPException(422, "Only the town can add its own events. Choose Someone else and say who it is.")
+        elif not ev.can_manage(db, user, fields["organizer"]):
+            raise HTTPException(403, "You can only add events for a business you own or a group you organize")
+        if datetime.fromisoformat(fields["ends"] or fields["starts"]) < now_in_town():
+            raise HTTPException(422, "That time has already passed")
+        if ev.as_form(fields) == ev.as_form(d["proposed"]):
+            raise HTTPException(422, "Nothing has changed")
+        new = {"proposed": fields, "event_title": fields["title"], "organizer": fields["organizer"]}
+        if not d.get("suggested"):
+            item.business_id = fields["organizer"]["id"] if fields["organizer"]["kind"] == "business" else None
+    else:
+        record = _managed(db, user, d["event_id"])
+        if not ev.can_manage(db, user, fields["organizer"]):
+            raise HTTPException(403, "You can't move an event to an organizer you don't manage")
+        if (record.data.get("version") or 0) != d.get("base_version"):
+            raise HTTPException(409, "The event itself has changed since you sent this. Reload it and send your changes again.")
+        place = ev.venue_name(db, record.data)
+        changes = ev.differences(record.data, fields, place)
+        if not changes:
+            raise HTTPException(422, "That's the same as the event now. To drop your request, leave it for an admin to turn down.")
+        ev.check_series(record.data, changes)
+        if changes == d["proposed"]:
+            raise HTTPException(422, "Nothing has changed")
+        new = {"proposed": changes, "before": {k: ev.with_place(record.data, place).get(k) for k in changes}}
+    stamp = ev.now_stamp()
+    revisions = [*(d.get("revisions") or []), {"at": d.get("revised") or item.submitted, "proposed": d["proposed"]}]
+    item.data = {**d, **new, "revisions": revisions, "revised": stamp}
+    db.commit()
+    return {"status": "pending", "id": item.id, "revised": stamp,
+            "message": "Saved. The admin will review this latest version. You can keep changing it until they decide."}
 
 
 # ---- Comments --------------------------------------------------------------

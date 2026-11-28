@@ -5,7 +5,7 @@ export type Ev = {
   is_free?: boolean; tickets?: { name: string; price: number; currency: string; availability?: string }[] | null;
   event_status: string; previous_starts?: string[] | null; rsvp_url?: string | null; online_url?: string | null; attendance_mode?: string | null;
   age_range?: string | null; recurrence?: { freq: string; by_day?: string[]; by_month_week?: string; until?: string | null; except?: string[] } | null;
-  capacity?: number | null; last_updated?: string | null; history?: Change[];
+  capacity?: number | null; last_updated?: string | null; history?: Change[]; features?: string[];
   /** Upcoming dates. A repeating event has several; `starts` is the next one. */
   dates?: { starts: string; ends?: string | null }[];
   venue: Venue; organizer: Ref;
@@ -16,12 +16,21 @@ export type Unavailable = { id: string; unavailable: "review" | "removed" };
 export type Organizer = { kind: string; id: string; name: string };
 export type EventForm = { title: string; type: string; description: string; starts: string | null; ends: string | null;
   attendance_mode: string; location_text: string | null; online_url: string | null; organizer: { kind: string; id: string; name?: string | null };
-  is_free: boolean; tickets: { name: string; price: number }[]; age_range: string | null; rsvp_url: string | null; capacity: number | null };
+  is_free: boolean; tickets: { name: string; price: number }[]; age_range: string | null; rsvp_url: string | null; capacity: number | null;
+  features: string[] };
 export type Comment = { id: string; parent_id: string | null; removed: boolean; author: string | null; text: string | null;
   created: string; edited: string | null; from_organizer: boolean; mine: boolean; helpful: number; not_helpful: number; my_reaction: "helpful" | "not_helpful" | null };
 export const FIELD_NAMES: Record<string, string> = { title: "Title", type: "Type", description: "Description", starts: "Starts", ends: "Ends",
   location_text: "Place", attendance_mode: "How to attend", online_url: "Link to join", organizer: "Organizer", is_free: "Free",
-  tickets: "Prices", age_range: "Ages", rsvp_url: "RSVP link", capacity: "Capacity", event_status: "Status" };
+  tickets: "Prices", age_range: "Ages", rsvp_url: "RSVP link", capacity: "Capacity", event_status: "Status", features: "What's offered" };
+
+/** What an event can say it offers. The same fixed list as FEATURES in api/app/services/events.py, which checks it. */
+export const FEATURES: Record<string, string> = {
+  food_free: "Free food", food_for_sale: "Food for sale", vegetarian: "Vegetarian options", allergy_info: "Ingredients and allergens listed",
+  step_free: "Step-free access", accessible_washroom: "Accessible washroom", seating: "Seating available", quiet_space: "Quiet space",
+  asl: "ASL interpretation", french: "In French or bilingual", family: "Family friendly", childcare: "Childcare on site",
+  pay_what_you_can: "Pay what you can", free_parking: "Free parking", bike_parking: "Bike parking", dogs: "Dogs welcome",
+};
 
 export const STATUS: Record<string, string> = { cancelled: "Cancelled", postponed: "Postponed", rescheduled: "New date", moved_online: "Now online" };
 

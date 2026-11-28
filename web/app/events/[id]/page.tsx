@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
 import { EventComments } from "@/components/EventComments";
-import { EventFacts } from "@/components/EventFacts";
+import { EventFacts, EventOffers } from "@/components/EventFacts";
 import { EventManage } from "@/components/EventManage";
 import { ReportEvent } from "@/components/ReportEvent";
 import { Icon } from "@/components/Icon";
@@ -89,6 +89,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       {e.event_status === "postponed" && <p className="rounded-lg bg-yellow-wash px-4 py-3 text-sm font-medium text-yellow-ink">This event is postponed. Check with the organizer before making plans.</p>}
       <EventFacts event={e} ended={ended}
         organizer={e.organizer?.name ? (business ? <Link href={business} className="link">{e.organizer.name}</Link> : e.organizer.name) : null} />
+      <EventOffers features={e.features} />
 
       {!off && (e.rsvp_url || e.online_url) && (
         <div className="flex flex-wrap items-center gap-2">
