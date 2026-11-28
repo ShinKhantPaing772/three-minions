@@ -166,6 +166,8 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 - **FastAPI + Next.js, built ourselves rather than on a hosted backend.** Public pages render on the server, so link previews, search engines and AI assistants read real content. Role checks live in one place on the server (`security.py`), not in the browser.
 - **Seed records are stored whole in JSON columns, with the fields we filter on copied into real columns.** We can use any seed field without a migration. The cost is less database-level validation, so validation happens in Pydantic models instead.
 - **Gaps are grouped with word rules, not an AI model.** Every grouping is explainable and can be re-run with the same result, and it can't invent demand. The cost is that unusual phrasings may not merge.
+- **A quiet, document-style design.** Warm off-white, serif headings, thin borders and colour only where it means something, such as open or cancelled. We use our own line drawing and no stock photos, so no picture can pass for a real Fergie place. The site is light only; we dropped the earlier dark mode. Text is set larger than the browser default. Animations switch off for people who ask their device for less motion.
+- **Search suggestions don't count as searches.** Names appear as you type, but only a search you send is recorded, so half-typed words never reach the Empty Storefront. The cost is that someone who sees no suggestion and gives up isn't counted. Weekly chart details never give an exact number below the privacy limit.
 - **SQLite for local runs, Postgres in production.** A newcomer can run the whole site with no database setup. The cost is that some bugs show only on Postgres: the admin demo reset worked on SQLite and hung on Postgres until we fixed it.
 
 ---
@@ -201,6 +203,7 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 | Project scaffold (FastAPI login and config, Next.js login page and layout) | Written by our team before the event, as the event rules allow; disclosed here. No features were built before kickoff. | MIT No Attribution |
 | FastAPI, SQLAlchemy, Pydantic, PyJWT, bcrypt, uvicorn, psycopg | PyPI | MIT / BSD / Apache-2.0 / LGPL-3.0 (psycopg) |
 | Next.js, React, Tailwind CSS | npm | MIT |
+| Geist, Geist Mono and Newsreader fonts | Google Fonts, served through Next.js | SIL Open Font License 1.1 |
 | qrcode (QR codes for signs and flyers) | npm | MIT |
 | Map links | OpenStreetMap (linked, not embedded) | ODbL, © OpenStreetMap contributors |
 

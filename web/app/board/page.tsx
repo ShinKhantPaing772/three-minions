@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageHeader } from "@/components/PageHeader";
 import { serverApi } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Community board", description: "Lost and found, road closures, help offered and wanted in Fergie." };
@@ -13,28 +14,28 @@ const KINDS: [string, string][] = [["lost_found", "Lost & found"], ["road_closur
 export default async function Board({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   const { kind } = await searchParams;
   const res = await serverApi<{ total: number; items: Post[] }>(`/board?limit=50${kind ? `&kind=${encodeURIComponent(kind)}` : ""}`);
+  const kindName = new Map(KINDS);
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Community board</h1>
-        <Link href="/board/new" className="rounded-md bg-foreground text-background px-4 py-2 text-sm">Post to the town</Link>
-      </div>
-      <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filter posts">
-        <Link href="/board" className={`rounded-full border px-3 py-1 ${!kind ? "bg-foreground text-background" : ""}`}>All</Link>
+    <div className="mx-auto max-w-4xl space-y-8">
+      <PageHeader eyebrow="Neighbour to neighbour" title="Community board"
+        action={<Link href="/board/new" className="btn btn-primary">Post to the town</Link>} />
+      <nav className="flex flex-wrap gap-2" aria-label="Filter posts">
+        <Link href="/board" aria-current={!kind ? "true" : undefined} className={`chip ${!kind ? "chip-on" : ""}`}>All</Link>
         {KINDS.map(([k, label]) => (
-          <Link key={k} href={`/board?kind=${k}`} className={`rounded-full border px-3 py-1 ${kind === k ? "bg-foreground text-background" : ""}`}>{label}</Link>
+          <Link key={k} href={`/board?kind=${k}`} aria-current={kind === k ? "true" : undefined} className={`chip ${kind === k ? "chip-on" : ""}`}>{label}</Link>
         ))}
       </nav>
       <ul className="space-y-3">
-        {res.items.map((p) => (
-          <li key={p.id} className="rounded-lg border border-black/10 dark:border-white/15 p-4">
-            <Link href={`/board/${p.id}`} className="font-medium hover:underline">{p.title}</Link>
-            <p className="text-sm mt-1 line-clamp-2">{p.body}</p>
-            <p className="text-xs opacity-60 mt-2">{p.author} · {p.created.slice(0, 10)} · {p.reply_count} replies</p>
+        {res.items.map((p, i) => (
+          <li key={p.id} className="card card-hover rise space-y-2" style={{ "--index": Math.min(i, 6) } as React.CSSProperties}>
+            <span className="tag tag-plain">{kindName.get(p.kind) ?? p.kind.replace(/_/g, " ")}</span>
+            <h2 className="card-title"><Link href={`/board/${p.id}`} className="card-link">{p.title}</Link></h2>
+            <p className="line-clamp-2 text-sm">{p.body}</p>
+            <p className="meta">{p.author} · {p.created.slice(0, 10)} · {p.reply_count} {p.reply_count === 1 ? "reply" : "replies"}</p>
           </li>
         ))}
       </ul>
-      {res.total === 0 && <p className="text-sm opacity-70">No posts here yet.</p>}
+      {res.total === 0 && <p className="empty">No posts here yet.</p>}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { PageHeader } from "@/components/PageHeader";
 import { RoleGate } from "@/components/RoleGate";
 import { api } from "@/lib/api";
 
@@ -33,29 +34,32 @@ function Card({ it, onDone }: { it: Item; onDone: (id: string, msg: string) => v
   }
 
   return (
-    <li className="rounded-lg border border-black/10 dark:border-white/15 p-4 space-y-2">
-      <p className="text-xs uppercase tracking-wide opacity-60">{KIND_LABEL[it.kind] ?? it.kind}{it.hold_reason ? ` · held: ${it.hold_reason.replace(/_/g, " ")}` : ""}</p>
-      {it.title && <p className="font-medium">{it.title}</p>}
-      {it.business_name && <p className="font-medium"><Link href={`/businesses/${it.business_id}`} className="underline">{it.business_name}</Link></p>}
+    <li className="card space-y-3">
+      <p className="flex flex-wrap gap-2">
+        <span className="tag tag-blue">{KIND_LABEL[it.kind] ?? it.kind}</span>
+        {it.hold_reason && <span className="tag tag-yellow">held: {it.hold_reason.replace(/_/g, " ")}</span>}
+      </p>
+      {it.title && <p className="card-title">{it.title}</p>}
+      {it.business_name && <p className="card-title"><Link href={`/businesses/${it.business_id}`} className="link">{it.business_name}</Link></p>}
       {it.details && <p className="text-sm whitespace-pre-line">{it.details}</p>}
-      {it.snapshot && <blockquote className="text-sm border-l-2 pl-3">&ldquo;{it.snapshot}&rdquo;</blockquote>}
-      {it.reasons && <p className="text-xs">Reported as: {Object.keys(it.reasons).join(", ").replace(/_/g, " ")}</p>}
-      {it.proposed && <pre className="text-xs bg-black/5 dark:bg-white/10 rounded p-2 overflow-x-auto">{JSON.stringify(it.proposed, null, 2)}</pre>}
-      {it.warning && <p className="text-sm text-amber-700 dark:text-amber-400">{it.warning}</p>}
-      <p className="text-xs opacity-60">From {it.submitted_by_name} · {it.submitted?.replace("T", " ")}</p>
+      {it.snapshot && <blockquote className="border-l border-edge pl-3 text-sm">&ldquo;{it.snapshot}&rdquo;</blockquote>}
+      {it.reasons && <p className="meta">Reported as: {Object.keys(it.reasons).join(", ").replace(/_/g, " ")}</p>}
+      {it.proposed && <pre className="overflow-x-auto rounded-md border border-line bg-bone p-3 font-mono text-xs">{JSON.stringify(it.proposed, null, 2)}</pre>}
+      {it.warning && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">{it.warning}</p>}
+      <p className="meta">From {it.submitted_by_name} · {it.submitted?.replace("T", " ")}</p>
       {it.kind === "correction_flag" && (
         <div className="flex flex-wrap gap-2 text-sm">
-          <input aria-label="Field to fix" placeholder="field, e.g. phone" value={fixField} onChange={(e) => setFixField(e.target.value)} className="rounded-md border px-2 py-1 bg-transparent" />
-          <input aria-label="Correct value" placeholder="correct value" value={fixValue} onChange={(e) => setFixValue(e.target.value)} className="rounded-md border px-2 py-1 bg-transparent" />
+          <input aria-label="Field to fix" placeholder="field, e.g. phone" value={fixField} onChange={(e) => setFixField(e.target.value)} className="field sm:!w-auto sm:flex-1" />
+          <input aria-label="Correct value" placeholder="correct value" value={fixValue} onChange={(e) => setFixValue(e.target.value)} className="field sm:!w-auto sm:flex-1" />
         </div>
       )}
       <input aria-label="Reason (shown to the person if rejected)" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)}
-        className="w-full rounded-md border border-black/15 dark:border-white/20 bg-transparent px-3 py-1.5 text-sm" />
+        className="field" />
       <div className="flex gap-2">
-        <button onClick={() => decide("approve")} className="rounded-md bg-foreground text-background px-3 py-1.5 text-sm">{APPROVE_LABEL[it.kind] ?? "Approve"}</button>
-        <button onClick={() => decide("reject")} className="rounded-md border px-3 py-1.5 text-sm">{REJECT_LABEL[it.kind] ?? "Reject"}</button>
+        <button onClick={() => decide("approve")} className="btn btn-primary">{APPROVE_LABEL[it.kind] ?? "Approve"}</button>
+        <button onClick={() => decide("reject")} className="btn btn-secondary">{REJECT_LABEL[it.kind] ?? "Reject"}</button>
       </div>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-ink">{error}</p>}
     </li>
   );
 }
@@ -70,23 +74,24 @@ function Queue() {
   }, [kind]);
   useEffect(load, [load]);
 
-  if (error) return <p role="alert">{error} <button className="underline" onClick={() => { setError(null); load(); }}>Retry</button></p>;
-  if (!items) return <p className="opacity-70">Loading the queue…</p>;
+  if (error) return <p role="alert" className="empty">{error} <button className="link" onClick={() => { setError(null); load(); }}>Retry</button></p>;
+  if (!items) return <p className="meta">Loading the queue…</p>;
   const counts = items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.kind]: (a[i.kind] ?? 0) + 1 }), {});
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Review queue</h1>
-      <p className="text-sm opacity-70">Everything waits here except a verified owner&apos;s edits to their own business.</p>
-      <div className="flex flex-wrap gap-2 text-sm">
-        <button onClick={() => setKind("")} className={`rounded-full border px-3 py-1 ${!kind ? "bg-foreground text-background" : ""}`}>All {kind ? "" : items.length}</button>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader eyebrow="Admin" title="Review queue">
+        <p>Everything waits here except a verified owner&apos;s edits to their own business.</p>
+      </PageHeader>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => setKind("")} aria-pressed={!kind} className={`chip ${!kind ? "chip-on" : ""}`}>All {kind ? "" : items.length}</button>
         {Object.keys(KIND_LABEL).map((k) => (
-          <button key={k} onClick={() => setKind(k)} className={`rounded-full border px-3 py-1 ${kind === k ? "bg-foreground text-background" : ""}`}>
+          <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k} className={`chip ${kind === k ? "chip-on" : ""}`}>
             {KIND_LABEL[k]} {!kind && counts[k] ? counts[k] : ""}
           </button>
         ))}
       </div>
-      {log.length > 0 && <p role="status" className="text-sm">{log[0]}</p>}
-      {items.length === 0 ? <p className="opacity-70">Nothing waiting. Nice work.</p> : (
+      {log.length > 0 && <p role="status" className="rounded-md bg-green-wash px-3 py-2 text-sm text-green-ink">{log[0]}</p>}
+      {items.length === 0 ? <p className="empty">Nothing waiting. Nice work.</p> : (
         <ul className="space-y-3">
           {items.map((it) => <Card key={it.id} it={it} onDone={(id, msg) => { setItems(items.filter((x) => x.id !== id)); setLog([msg, ...log]); }} />)}
         </ul>

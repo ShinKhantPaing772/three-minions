@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageHeader } from "@/components/PageHeader";
 import { serverApi } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Events", description: "What's on in Fergie, and who's making it happen." };
@@ -22,26 +23,32 @@ export default async function Events() {
   const list = (items: Ev[]) => (
     <ul className="space-y-3">
       {items.map((e) => (
-        <li key={e.id} className="rounded-lg border border-black/10 dark:border-white/15 p-4">
-          <p className="text-sm opacity-70">{when(e.starts)}{e.location_text ? ` · ${e.location_text}` : ""}</p>
-          <p className="font-medium">{e.title} {STATUS[e.event_status] && <span className="ml-1 rounded bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-xs">{STATUS[e.event_status]}</span>}</p>
-          {e.previous_starts && <p className="text-xs opacity-70">Was {when(e.previous_starts)}</p>}
-          <p className="text-sm mt-1">{e.description}</p>
-          <p className="text-sm mt-1">
-            {e.organizer?.name && <>By {href(e.organizer) ? <Link href={href(e.organizer)!} className="underline">{e.organizer.name}</Link> : e.organizer.name}. </>}
-            {e.is_free ? "Free. " : ""}
-            {e.rsvp_url && <a href={e.rsvp_url} rel="noopener" className="underline">RSVP with the organizer</a>}
-            {e.online_url && <> <a href={e.online_url} rel="noopener" className="underline">Join online</a></>}
+        <li key={e.id} data-reveal data-free={e.is_free ? "yes" : "no"} className="card card-hover space-y-2">
+          <p className="eyebrow">{when(e.starts)}{e.location_text ? ` · ${e.location_text}` : ""}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="card-title">{e.title}</h3>
+            {STATUS[e.event_status] && <span className={`tag ${e.event_status === "cancelled" ? "tag-red" : "tag-yellow"}`}>{STATUS[e.event_status]}</span>}
+            {e.is_free && <span className="tag tag-green">Free</span>}
+          </div>
+          {e.previous_starts && <p className="meta">Was {when(e.previous_starts)}</p>}
+          <p className="text-sm">{e.description}</p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {e.organizer?.name && <span className="text-muted">By {href(e.organizer) ? <Link href={href(e.organizer)!} className="link">{e.organizer.name}</Link> : e.organizer.name}</span>}
+            {e.rsvp_url && <a href={e.rsvp_url} rel="noopener" className="link">RSVP with the organizer</a>}
+            {e.online_url && <a href={e.online_url} rel="noopener" className="link">Join online</a>}
           </p>
         </li>
       ))}
     </ul>
   );
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Events</h1>
-      <section className="space-y-3"><h2 className="font-semibold">This week</h2>{soon.length ? list(soon) : <p className="text-sm opacity-70">Nothing listed this week.</p>}</section>
-      <section className="space-y-3"><h2 className="font-semibold">Coming up</h2>{list(later)}</section>
+    <div className="events mx-auto max-w-4xl space-y-12">
+      <PageHeader eyebrow="Around town" title="Events"
+        action={<label className="chip cursor-pointer select-none"><input id="free-only" type="checkbox" className="accent-ink" />Free events only</label>} />
+      <section className="space-y-4"><h2 className="section-title">This week</h2>{soon.length ? list(soon) : <p className="empty">Nothing listed this week.</p>}
+        {soon.length > 0 && !soon.some((e) => e.is_free) && <p className="empty only-free-note">No free events this week.</p>}</section>
+      <section className="space-y-4"><h2 className="section-title">Coming up</h2>{list(later)}
+        {!later.some((e) => e.is_free) && <p className="empty only-free-note">No free events coming up.</p>}</section>
     </div>
   );
 }

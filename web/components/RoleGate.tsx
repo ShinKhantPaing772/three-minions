@@ -12,9 +12,9 @@ export function RoleGate({ allow, children }: { allow: (u: User) => boolean; chi
   if (!ready) return null;
   if (!session || !allow(session.user)) {
     return (
-      <div className="space-y-2">
+      <div className="empty mx-auto max-w-md space-y-4 text-center">
         <p>You need a different account to see this page.</p>
-        <Link href="/login" className="underline">Sign in</Link>
+        <Link href="/login" className="btn btn-primary">Sign in</Link>
       </div>
     );
   }

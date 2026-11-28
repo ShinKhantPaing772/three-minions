@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageHeader } from "@/components/PageHeader";
+
 export const metadata: Metadata = { title: "Try Fergie in 2 minutes", robots: { index: false } };
 
 const SCENARIOS: { who: string; items: [string, string, string][] }[] = [
@@ -26,17 +28,18 @@ const SCENARIOS: { who: string; items: [string, string, string][] }[] = [
 
 export default function Demo() {
   return (
-    <div className="space-y-6 max-w-3xl">
-      <h1 className="text-3xl font-semibold">Try Fergie in 2 minutes</h1>
-      <p>Each link opens the right page, signed in as one of the demo accounts where needed. These are the same accounts and the same site everyone uses.</p>
+    <div className="mx-auto max-w-4xl space-y-12">
+      <PageHeader eyebrow="Demo" title="Try Fergie in 2 minutes">
+        <p>Each link opens the right page, signed in as one of the demo accounts where needed. These are the same accounts and the same site everyone uses.</p>
+      </PageHeader>
       {SCENARIOS.map((s) => (
-        <section key={s.who} className="space-y-2">
-          <h2 className="font-semibold">{s.who}</h2>
-          <ul className="space-y-2">
+        <section key={s.who} data-reveal className="space-y-4">
+          <h2 className="section-title">{s.who}</h2>
+          <ul className="grid gap-3 sm:grid-cols-2">
             {s.items.map(([href, label, expect]) => (
-              <li key={href} className="rounded-lg border border-black/10 dark:border-white/15 p-3">
-                <Link href={href} className="font-medium underline">{label}</Link>
-                <p className="text-sm opacity-80">{expect}</p>
+              <li key={href} className="card card-hover space-y-1">
+                <h3 className="card-title"><Link href={href} className="card-link">{label}</Link></h3>
+                <p className="text-sm text-muted">{expect}</p>
               </li>
             ))}
           </ul>
