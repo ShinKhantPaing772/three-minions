@@ -5,12 +5,14 @@ import { useId, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
 /**
- * Choose what an event offers by typing to search a fixed list. Chosen options show as chips that
+ * Choose what an event or business offers by typing to search a fixed list. Chosen options show as chips that
  * can be removed. Works with the keyboard: arrows move through matches, Enter picks one, Backspace
  * in an empty box removes the last chip.
  */
-export function FeaturePicker({ id, options, value, onChange }: {
+export function FeaturePicker({ id, options, value, onChange, hint = ["Search, e.g. food, step-free, family", "Add another, e.g. seating or parking"] }: {
   id: string; options: Record<string, string>; value: string[]; onChange: (next: string[]) => void;
+  /** Sample searches for the empty box: before anything is chosen, then after. */
+  hint?: [string, string];
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -39,7 +41,7 @@ export function FeaturePicker({ id, options, value, onChange }: {
       <div className="relative">
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"><Icon name="search" size={15} /></span>
         <input ref={input} id={id} type="text" role="combobox" autoComplete="off" className="field !pl-9"
-          placeholder={value.length ? "Add another, e.g. seating or parking" : "Search, e.g. food, step-free, family"}
+          placeholder={value.length ? hint[1] : hint[0]}
           aria-expanded={shown} aria-controls={listId} aria-autocomplete="list"
           aria-activedescendant={shown ? `${listId}-${matches[Math.min(active, matches.length - 1)][0]}` : undefined}
           value={query}
@@ -64,7 +66,7 @@ export function FeaturePicker({ id, options, value, onChange }: {
             ))}
           </ul>
         )}
-        {open && words && !matches.length && <p className="meta mt-1" role="status">No option matches &quot;{query.trim()}&quot;. The list is fixed, so every event is described the same way.</p>}
+        {open && words && !matches.length && <p className="meta mt-1" role="status">No option matches &quot;{query.trim()}&quot;. The list is fixed, so every listing is described the same way.</p>}
       </div>
     </div>
   );
