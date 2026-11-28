@@ -11,6 +11,7 @@ from app.db import get_db
 from app.models import BoardPost, Record, Reply, ReviewItem, User
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
+from app.services.wordfilter import check_clean
 
 router = APIRouter(prefix="/board", tags=["board"])
 KINDS = {"general", "lost_found", "event", "looking_for", "help_offered", "road_closure"}
@@ -127,6 +128,7 @@ def reply(post_id: str, body: ReplyIn, request: Request, user: User = Depends(re
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "Write something before you reply")
+    check_clean(text, "reply")
     parent_id, depth = None, 1
     if body.parent_reply_id:
         parent = db.get(Reply, body.parent_reply_id)
@@ -159,6 +161,7 @@ def edit_reply(reply_id: str, body: ReplyEditIn, request: Request, user: User = 
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "A reply can't be empty")
+    check_clean(text, "reply")
     now = now_in_town().strftime("%Y-%m-%dT%H:%M")
     if text != r.data.get("text"):
         history = [*(r.data.get("history") or []), {"text": r.data.get("text"), "until": now}]

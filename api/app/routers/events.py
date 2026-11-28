@@ -14,6 +14,7 @@ from app.services import events as ev
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
 from app.services.recurrence import dates_between, understood, upcoming_dates
+from app.services.wordfilter import check_clean
 
 router = APIRouter(tags=["events"])
 
@@ -444,6 +445,7 @@ def add_comment(event_id: str, body: CommentIn, request: Request,
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "Write something first")
+    check_clean(text)
     parent = None
     if body.parent_id:
         target = _visible_comment(db, event_id, body.parent_id)
@@ -478,6 +480,7 @@ def edit_comment(event_id: str, comment_id: str, body: CommentEdit, request: Req
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "Write something first")
+    check_clean(text)
     if text != r.data.get("text"):
         limit(request, "comment-edit", 30, 3600)
         now = ev.now_stamp()
