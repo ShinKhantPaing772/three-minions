@@ -58,9 +58,9 @@ export default async function WeekSheet() {
                     const e = byId.get(i.id);
                     const off = i.event_status === "cancelled" || i.event_status === "postponed";
                     return (
-                      <li key={`${i.id}-${i.starts}`} className="grid grid-cols-[6rem_1fr] gap-3 py-1 text-sm print:py-0 print:text-xs">
+                      <li key={`${i.id}-${i.starts}`} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3 py-1 text-sm print:py-0 print:text-xs">
                         <span className="text-ink">{i.starts.slice(0, 10) < day ? "Continues" : timeOnly(i.starts)}</span>
-                        <span>
+                        <span className="min-w-0 break-words">
                           {STATUS[i.event_status] && <strong className="uppercase">{STATUS[i.event_status]}: </strong>}
                           <strong className={`text-ink ${off ? "line-through" : ""}`}>{i.title}</strong>
                           {e && <span className="block print:ml-2 print:inline">{[placeName(e) ?? (e.attendance_mode === "online" ? "Online" : "Place not listed"), off ? null : cost(e)].filter(Boolean).join(" · ")}</span>}

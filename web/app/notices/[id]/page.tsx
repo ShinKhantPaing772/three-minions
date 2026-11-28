@@ -48,9 +48,9 @@ export default async function NoticePage({ params }: { params: Promise<{ id: str
       <p className="lede">{n.text}</p>
       <dl className="card divide-y divide-line !py-2">
         {facts.filter(([, v]) => v).map(([label, value]) => (
-          <div key={label} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr]">
+          <div key={label} className="grid gap-1 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
             <dt className="text-sm text-muted">{label}</dt>
-            <dd className={`text-sm text-ink ${label === "Neighbourhood" ? "capitalize" : ""}`}>{value}</dd>
+            <dd className={`min-w-0 break-words text-sm text-ink ${label === "Neighbourhood" ? "capitalize" : ""}`}>{value}</dd>
           </div>
         ))}
       </dl>
@@ -58,7 +58,7 @@ export default async function NoticePage({ params }: { params: Promise<{ id: str
       <NoticeEditor notice={n} areas={town?.neighbourhoods ?? []} severities={severities} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ShareButton title={noticeTitle(n)} />
-        <Link href="/notices" className="link text-sm">See other {noticeKind(n.kind).toLowerCase()} and town notices</Link>
+        <Link href="/notices" className="tap link text-sm">See other {noticeKind(n.kind).toLowerCase()} and town notices</Link>
       </div>
     </article>
   );

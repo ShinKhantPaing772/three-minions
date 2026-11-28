@@ -158,7 +158,7 @@ export function QueueCard({ it, onDone, organizers, spread }: {
           {facts.length > 0 && (
             <dl className="divide-y divide-line rounded-md border border-line bg-bone px-3 text-sm">
               {facts.map((f) => (
-                <div key={f.label} className={`grid gap-1 py-2 ${spread ? "sm:grid-cols-[8.5rem_1fr]" : "sm:grid-cols-[13rem_1fr]"}`}>
+                <div key={f.label} className={`grid gap-1 py-2 ${spread ? "sm:grid-cols-[8.5rem_minmax(0,1fr)]" : "sm:grid-cols-[13rem_minmax(0,1fr)]"}`}>
                   <dt className="text-muted">{f.label}</dt>
                   <dd className="min-w-0 whitespace-pre-line break-words font-medium text-ink">{factValue(f)}</dd>
                 </div>

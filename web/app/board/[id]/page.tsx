@@ -33,7 +33,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
     <article className="mx-auto max-w-2xl space-y-8">
       <BackLink href="/board">Community board</BackLink>
       <header className="space-y-3 border-b border-line pb-6">
-        <Link href={`/board?kind=${p.kind}`} className="tag tag-plain">{kindName(p.kind)}</Link>
+        <Link href={`/board?kind=${p.kind}`} className="tap tag tag-plain">{kindName(p.kind)}</Link>
         <h1 className="page-title">{p.title}</h1>
         <p className="meta capitalize">{p.author} · {dateTime(p.created)}{p.neighbourhood ? ` · ${p.neighbourhood.replace("-", " ")}` : ""}</p>
       </header>
@@ -46,7 +46,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       {more.length > 0 && (
         <nav aria-label="Similar posts" className="space-y-3 border-t border-line pt-8">
           <h2 className="section-title">More like this</h2>
-          <ul className="divide-y divide-line">{more.map((x) => <li key={x.id} className="py-3"><Link href={`/board/${x.id}`} className="link text-sm">{x.title}</Link></li>)}</ul>
+          <ul className="divide-y divide-line">{more.map((x) => <li key={x.id}><Link href={`/board/${x.id}`} className="link block py-3 text-sm">{x.title}</Link></li>)}</ul>
         </nav>
       )}
     </article>
