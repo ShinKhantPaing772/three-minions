@@ -1,49 +1,149 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { EventTools } from "@/components/EventTools";
+import { MonthCalendar, monthGrid, shiftMonth, type CalendarItem } from "@/components/MonthCalendar";
 import { PageHeader } from "@/components/PageHeader";
+import { Pagination } from "@/components/Pagination";
 import { serverApi } from "@/lib/api";
-import { STATUS, when, type Ev, type Ref } from "@/lib/events";
+import { addDays, listings, printDay, rangeFor, startsAt, TIME_HINT, TIMES, townToday, WHEN, type Listing, type TimeOfDay, type When } from "@/lib/eventRange";
+import { repeats, STATUS, timeOnly, type Ev } from "@/lib/events";
 import { pageMeta } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({ title: "Events", description: "What's on in Fergie, and who's making it happen.", path: "/events" });
 
-const href = (r: Ref) => (r?.kind === "business" ? `/businesses/${r.id}` : null);
+type Search = { when?: string; from?: string; to?: string; time?: string; free?: string; page?: string; month?: string };
+const PER_PAGE = 10;
 
-export default async function Events() {
-  const events = await serverApi<Ev[]>("/events");
-  const weekEnd = Date.now() + 7 * 864e5;
-  const soon = events.filter((e) => Date.parse(e.starts) < weekEnd);
-  const later = events.filter((e) => Date.parse(e.starts) >= weekEnd);
-  const list = (items: Ev[]) => (
-    <ul className="space-y-3">
-      {items.map((e) => (
-        <li key={e.id} data-reveal data-free={e.is_free ? "yes" : "no"} className="card card-hover space-y-2">
-          <p className="eyebrow">{when(e.starts)}{e.location_text ? ` · ${e.location_text}` : ""}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="card-title"><Link href={`/events/${e.id}`} className="card-link">{e.title}</Link></h3>
-            {STATUS[e.event_status] && <span className={`tag ${e.event_status === "cancelled" ? "tag-red" : "tag-yellow"}`}>{STATUS[e.event_status]}</span>}
-            {e.is_free && <span className="tag tag-green">Free</span>}
-          </div>
-          {!!e.previous_starts?.length && <p className="meta">Was {e.previous_starts.map(when).join(", then ")}</p>}
-          <p className="text-sm">{e.description}</p>
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm [&_a]:relative [&_a]:z-10">
-            {e.organizer?.name && <span className="text-muted">By {href(e.organizer) ? <Link href={href(e.organizer)!} className="link">{e.organizer.name}</Link> : e.organizer.name}</span>}
-            {e.rsvp_url && <a href={e.rsvp_url} rel="noopener" className="link">RSVP with the organizer</a>}
-            {e.online_url && <a href={e.online_url} rel="noopener" className="link">Join online</a>}
-          </p>
-        </li>
-      ))}
-    </ul>
-  );
+const times = (l: Listing) => `${timeOnly(l.starts)}${l.ends && l.ends.slice(0, 10) === l.starts.slice(0, 10) ? ` to ${timeOnly(l.ends)}` : ""}`;
+
+/** One compact line per event. The whole row opens it. */
+function Row({ l, today, bounded }: { l: Listing; today: string; bounded: boolean }) {
+  const e = l.event;
+  const thisWeek = l.day <= addDays(today, 6);
+  const series = repeats(e);
   return (
-    <div className="events mx-auto max-w-4xl space-y-12">
-      <PageHeader eyebrow="Around town" title="Events"
-        action={<label className="chip cursor-pointer select-none"><input id="free-only" type="checkbox" className="accent-ink" />Free events only</label>} />
-      <section className="space-y-4"><h2 className="section-title">This week</h2>{soon.length ? list(soon) : <p className="empty">Nothing listed this week.</p>}
-        {soon.length > 0 && !soon.some((e) => e.is_free) && <p className="empty only-free-note">No free events this week.</p>}</section>
-      <section className="space-y-4"><h2 className="section-title">Coming up</h2>{list(later)}
-        {!later.some((e) => e.is_free) && <p className="empty only-free-note">No free events coming up.</p>}</section>
+    <li className="card-hover flex gap-3 p-3 sm:gap-4 sm:px-4">
+      <div aria-hidden="true" className={`flex w-14 shrink-0 flex-col items-center justify-center rounded-lg py-1.5 ${thisWeek ? "bg-blue-wash text-blue-ink" : "bg-bone text-muted"}`}>
+        <span className="text-xs">{printDay(l.day, { weekday: "short" })}</span>
+        <span className="font-serif text-2xl leading-none text-ink">{Number(l.day.slice(8))}</span>
+        <span className="text-xs">{printDay(l.day, { month: "short" })}</span>
+      </div>
+      <div className="min-w-0 flex-1 space-y-1">
+        <h3 className="text-base font-medium text-ink"><Link href={`/events/${e.id}`} className="card-link">{e.title}</Link></h3>
+        <p className="text-sm">
+          <span className="sr-only">{printDay(l.day, { weekday: "long", month: "long", day: "numeric" })}, </span>
+          {times(l)}{e.location_text ? <span className="text-muted"> · {e.location_text}</span> : e.attendance_mode === "online" ? <span className="text-muted"> · Online</span> : null}
+        </p>
+        <p className="flex flex-wrap items-center gap-1.5">
+          {thisWeek && <span className="tag tag-blue">{l.day === today ? "Today" : "This week"}</span>}
+          {STATUS[e.event_status] && <span className={`tag ${e.event_status === "cancelled" ? "tag-red" : "tag-yellow"}`}>{STATUS[e.event_status]}</span>}
+          {e.is_free && <span className="tag tag-green">Free</span>}
+          {series && <span className="meta">{series.rule}{bounded && l.more ? ` · ${l.more} more ${l.more === 1 ? "date" : "dates"} in this range` : ""}</span>}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+export default async function Events({ searchParams }: { searchParams: Promise<Search> }) {
+  const sp = await searchParams;
+  const today = townToday();
+  const thisMonth = today.slice(0, 7);
+  const lastMonth = shiftMonth(thisMonth, 12);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? "") && sp.month! >= thisMonth && sp.month! <= lastMonth ? sp.month! : thisMonth;
+  const grid = monthGrid(month);
+  const [events, calendar] = await Promise.all([
+    serverApi<Ev[]>("/events"),
+    // The list still works if the calendar can't be loaded.
+    serverApi<CalendarItem[]>(`/events/calendar?from=${grid.first}&to=${grid.last}`).catch(() => null),
+  ]);
+  const when: When = sp.when && sp.when in WHEN ? (sp.when as When) : "all";
+  const time: TimeOfDay = sp.time && sp.time in TIMES ? (sp.time as TimeOfDay) : "any";
+  const free = sp.free === "1";
+  const range = rangeFor(when, today, sp.from, sp.to);
+  const found = listings(free ? events.filter((e) => e.is_free) : events, range, time);
+  const lastPage = Math.max(1, Math.ceil(found.length / PER_PAGE));
+  const page = Math.min(lastPage, Math.max(1, Math.floor(Number(sp.page)) || 1));
+  const shown = found.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const filtered = when !== "all" || time !== "any" || free;
+
+  /** The address for a change of filter. Changing a filter starts again at page 1. */
+  const link = (patch: Search) => {
+    const base: Search = { month: month === thisMonth ? undefined : month, when: when === "all" ? undefined : when, time: time === "any" ? undefined : time, free: free ? "1" : undefined,
+      from: when === "custom" ? sp.from : undefined, to: when === "custom" ? sp.to : undefined };
+    const next = new URLSearchParams(Object.entries({ ...base, ...patch }).filter(([, v]) => v) as [string, string][]);
+    return next.size ? `/events?${next}` : "/events";
+  };
+  const chip = (on: boolean) => `chip ${on ? "chip-on" : ""}`;
+  const heading = when === "custom"
+    ? range.to === range.from ? printDay(range.from, { weekday: "long", month: "long", day: "numeric" }) : `${printDay(range.from)}${range.to ? ` to ${printDay(range.to)}` : " onwards"}`
+    : WHEN[when];
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <PageHeader title="Events" action={<div className="flex flex-wrap items-center gap-2"><EventTools /></div>} />
+
+      {/* The calendar follows the "free only" and time-of-day choices, like the list. */}
+      <MonthCalendar month={month} today={today} firstMonth={thisMonth} lastMonth={lastMonth}
+        items={calendar && calendar.filter((i) => (!free || i.is_free) && startsAt(i.starts, time))}
+        chosen={when === "custom" && range.from === range.to ? range.from : null}
+        monthHref={(m) => link({ month: m === thisMonth ? undefined : m })}
+        dayHref={(d) => `${link({ when: "custom", from: d, to: d })}#listing`}
+        weekHref={`${link({ when: "week", from: undefined, to: undefined })}#listing`} />
+
+      <section aria-label="Filter events" className="space-y-3">
+        <div className="-mx-4 flex max-w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] sm:mx-0 sm:max-w-full sm:flex-wrap sm:px-0" role="group" aria-label="Date range">
+          {(Object.keys(WHEN) as When[]).map((w) => (
+            <Link key={w} scroll={false} href={link({ when: w === "all" ? undefined : w, from: w === "custom" ? range.from : undefined, to: w === "custom" ? range.to ?? addDays(range.from, 13) : undefined })}
+              aria-current={when === w ? "true" : undefined} className={chip(when === w)}>{WHEN[w]}</Link>
+          ))}
+        </div>
+        {when === "custom" && (
+          // A plain form, so choosing dates works without JavaScript and the result can be shared.
+          <form key={`${range.from}-${range.to}`} action="/events" className="drop flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-3">
+            <input type="hidden" name="when" value="custom" />
+            {time !== "any" && <input type="hidden" name="time" value={time} />}
+            {free && <input type="hidden" name="free" value="1" />}
+            {month !== thisMonth && <input type="hidden" name="month" value={month} />}
+            <div><label htmlFor="from" className="label">From</label>
+              <input id="from" name="from" type="date" min={today} defaultValue={range.from} required className="field !w-auto" /></div>
+            <div><label htmlFor="to" className="label">To</label>
+              <input id="to" name="to" type="date" min={today} defaultValue={range.to ?? ""} className="field !w-auto" /></div>
+            <button className="btn btn-primary">Show these dates</button>
+          </form>
+        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="-mx-4 flex max-w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] sm:mx-0 sm:max-w-full sm:flex-wrap sm:px-0" role="group" aria-label="Time of day">
+            {(Object.keys(TIMES) as TimeOfDay[]).map((t) => (
+              <Link key={t} scroll={false} href={link({ time: t === "any" ? undefined : t })} aria-current={time === t ? "true" : undefined}
+                title={TIME_HINT[t] || undefined} className={chip(time === t)}>{TIMES[t]}</Link>
+            ))}
+          </div>
+          <Link scroll={false} href={link({ free: free ? undefined : "1" })} aria-current={free ? "true" : undefined}
+            className={free ? "chip border-green-ink bg-green-wash font-medium text-green-ink hover:bg-green-wash" : "chip"}>
+            <span className={`size-1.5 rounded-full ${free ? "bg-green-ink" : "bg-edge"}`} />Free only
+          </Link>
+          {filtered && <Link scroll={false} href={month === thisMonth ? "/events" : `/events?month=${month}`} className="link text-sm">Clear filters</Link>}
+        </div>
+        {time !== "any" && <p className="meta">{TIMES[time]}: {TIME_HINT[time]}.</p>}
+      </section>
+
+      <section id="listing" aria-labelledby="list-title" className="scroll-mt-36 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="list-title" className="section-title">{heading}</h2>
+          <p className="text-sm text-muted" role="status">{found.length} {found.length === 1 ? "event" : "events"}</p>
+        </div>
+        {shown.length ? (
+          <ol className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+            {shown.map((l) => <Row key={l.event.id} l={l} today={today} bounded={!!range.to} />)}
+          </ol>
+        ) : (
+          <p className="empty">Nothing is listed for this choice. <Link href="/events" className="link">See all upcoming events</Link>.</p>
+        )}
+        <Pagination label="Pages of events" page={page} last={lastPage} href={(n) => link({ page: String(n) })} />
+        {when === "all" && <p className="meta">Repeating events appear once, at their next date. Dates are listed up to about a year ahead.</p>}
+      </section>
     </div>
   );
 }

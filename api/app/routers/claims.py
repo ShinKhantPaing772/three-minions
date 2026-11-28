@@ -124,6 +124,8 @@ def my_requests(user: User = Depends(require_signed_in), db: Session = Depends(g
                     "decided": it.data.get("decided"), "details": it.data.get("details"),
                     "business": {"id": b.id, "name": b.name} if b else None,
                     "reason": it.data.get("decision_reason") if turned_down else None})
+        if it.kind == "event" and it.data.get("action"):
+            out[-1] |= {"action": it.data["action"], "event_id": it.data.get("event_id"), "event_title": it.data.get("event_title")}
     return out
 
 

@@ -129,3 +129,20 @@ def test_seeded_reaction_counts_as_mine_and_can_be_taken_back(client):
     before = client.get("/api/v1/board/post_035").json()["reaction_counts"]["me_too"]
     assert client.post("/api/v1/board/post_035/reactions/me_too", headers=h).json()["me_too"] == before
     assert client.delete("/api/v1/board/post_035/reactions/me_too", headers=h).json()["me_too"] == before - 1
+
+
+def test_deleted_reply_stays_deleted_after_reports(client):
+    resident, owner, admin = token(client, "resident"), token(client, "owner"), token(client, "admin")
+    post = client.get("/api/v1/board").json()["items"][0]
+    rid = client.post(f"/api/v1/board/{post['id']}/replies", headers=resident, json={"text": "Short lived"}).json()["id"]
+    assert client.post(f"/api/v1/board/replies/{rid}/report", headers=owner, json={"reason": "spam"}).status_code < 300
+    assert client.delete(f"/api/v1/board/replies/{rid}", headers=resident).status_code == 200
+    # A new report can't be filed on it, even one that would hide it at once.
+    r = client.post(f"/api/v1/board/replies/{rid}/report", headers=owner, json={"reason": "personal_info"})
+    assert r.status_code == 404
+    # Keeping the reply on the earlier report doesn't bring it back.
+    items = client.get("/api/v1/admin/queue", headers=admin).json()
+    item = next(i for i in items if i["kind"] == "reported_reply" and i.get("snapshot") == "Short lived")
+    assert client.post(f"/api/v1/admin/queue/{item['id']}/decision", headers=admin,
+                       json={"decision": "reject", "reason": "fine"}).status_code == 200
+    assert all(x["id"] != rid or x["deleted"] for x in client.get(f"/api/v1/board/{post['id']}").json()["replies"])

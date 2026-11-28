@@ -4,8 +4,23 @@ export type Ev = {
   is_free?: boolean; tickets?: { name: string; price: number; currency: string; availability?: string }[] | null;
   event_status: string; previous_starts?: string[] | null; rsvp_url?: string | null; online_url?: string | null; attendance_mode?: string | null;
   age_range?: string | null; recurrence?: { freq: string; by_day?: string[]; by_month_week?: string; until?: string | null; except?: string[] } | null;
+  capacity?: number | null; last_updated?: string | null; history?: Change[];
+  /** Upcoming dates. A repeating event has several; `starts` is the next one. */
+  dates?: { starts: string; ends?: string | null }[];
   venue: Ref; organizer: Ref;
 };
+export type Change = { at: string; what: string; source: string; changed: string[]; earlier: Record<string, string | null> };
+/** What the API returns for a shared link to a hidden event: why it's gone, and nothing else. */
+export type Unavailable = { id: string; unavailable: "review" | "removed" };
+export type Organizer = { kind: string; id: string; name: string };
+export type EventForm = { title: string; type: string; description: string; starts: string | null; ends: string | null;
+  attendance_mode: string; location_text: string | null; online_url: string | null; organizer: { kind: string; id: string };
+  is_free: boolean; tickets: { name: string; price: number }[]; age_range: string | null; rsvp_url: string | null; capacity: number | null };
+export type Comment = { id: string; parent_id: string | null; removed: boolean; author: string | null; text: string | null;
+  created: string; edited: string | null; mine: boolean; helpful: number; not_helpful: number; my_reaction: "helpful" | "not_helpful" | null };
+export const FIELD_NAMES: Record<string, string> = { title: "Title", type: "Type", description: "Description", starts: "Starts", ends: "Ends",
+  location_text: "Place", attendance_mode: "How to attend", online_url: "Link to join", organizer: "Organizer", is_free: "Free",
+  tickets: "Prices", age_range: "Ages", rsvp_url: "RSVP link", capacity: "Capacity", event_status: "Status" };
 
 export const STATUS: Record<string, string> = { cancelled: "Cancelled", postponed: "Postponed", rescheduled: "New date", moved_online: "Now online" };
 

@@ -36,7 +36,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - API (FastAPI + SQLAlchemy): [`api/app/`](../api/app). Routers are in [`api/app/routers/`](../api/app/routers), and role checks are in [`api/app/core/security.py`](../api/app/core/security.py).
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
-- Tests: [`api/tests/`](../api/tests). 59 tests cover roles, the queue, claims, the board, reply edits and deletes, insights privacy, open-now and server restarts.
+- Tests: [`api/tests/`](../api/tests). 102 tests cover roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, open-now and server restarts.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
@@ -169,6 +169,16 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 
 ## Key decisions and tradeoffs
 
+- **Organizers run their own events** (`/events/new`, `/events/mine`). A verified business owner, or an active organizer of a group, can add and edit events for that business or group only. Admins can manage any event. The checks are in [`api/app/services/events.py`](../api/app/services/events.py) and tested in [`api/tests/test_events.py`](../api/tests/test_events.py).
+- **Every new event and edit from a non-admin waits for review.** A verified owner's edits to their own business go live at once, but we don't treat an event as part of the business page. The old version stays public while an edit waits, and an edit can't overwrite a newer change.
+- **One exception, on purpose: removing, cancelling or postponing takes effect at once.** Waiting for review could send people to something that isn't happening. It still goes to the queue, marked urgent, where an admin confirms it or restores the event. Only people who can manage the event can do this; a report from anyone else hides nothing. Nothing is erased. A removed event's page says it's unavailable and shows no details.
+- **Event changes are traceable.** Each event page lists what changed and when, and whether an admin or the organizer did it, never which person. A moved date keeps the old one under "Was".
+- **Comments on events** appear at once with the person's display name, like board replies. People can reply (one level), edit or delete their own, and mark others' comments helpful or not helpful. Only the author can edit, admins included. Edited comments say so; earlier wording is kept and not shown publicly, and an admin judging a report sees both the reported words and the current ones. Reactions show totals only, never who reacted, and don't reorder or hide anything. A risk of "not helpful" is that people pile on; reporting stays the way to remove something. Reports go to the same review queue, and a report of personal information hides the comment immediately.
+- **Sharing an event** offers copy link, email, text message, WhatsApp, Facebook and the device's own share sheet, each with an icon. They're plain links: no outside script is loaded. Email offers Gmail, Outlook, the device's mail app or copying the message, because a mail link on its own does nothing on a computer with no email app set up.
+- **Repeating events show their real next dates.** Dates are worked out from each event's own rule, with its end date and skipped days. Before this, a weekly event dropped off the list once its stored date passed, so this week's list was missing most weekly events. A pattern we can't work out keeps its stored date rather than being guessed.
+- **The events page leads with a month calendar**, with the next 7 days tinted. Past days are greyed and still show what was listed. Visitors can filter by dates, time of day and free events. Each event appears once, with a count of its other dates in the chosen range.
+- **No new database tables.** Events, changes waiting for review and comments reuse what was there, so a live database needs no update.
+
 - **The directory list shows 12 businesses a page**, each page with its own address, and the list beside the map shows 10. The map still draws every result. Turning pages doesn't count as another search, so it can't inflate demand in the Empty Storefront.
 - **A town map with a clear warning** (`/directory?view=map`, and on each business page). Five kinds of place each have a colour and a shape, with north at the top, straight-line distance and direction from Market Square, and a list that says the same in words. The background is OpenStreetMap, so people can get their bearings. The tradeoff is honesty: Fergie is fictional and its coordinates sit near a real town, so real streets appear under made-up places. The map says so above it. If map images don't load, it says so and offers to try again; the places and the list still work. Showing the street map means a visitor's browser requests images from OpenStreetMap's servers, which see its IP address; this happens whatever the cookie choice. The free image service has no guarantee, so a real town would use a paid or self-hosted provider.
 
@@ -191,9 +201,13 @@ We added no datasets. Everything the site shows comes from the Fergie seed, or f
 
 ## What's not done
 
+- New repeating events can't be created, and a repeating event's dates can't be edited. Removing or cancelling one affects the whole listing.
+- Events have no image uploads, saved drafts or ticket sales. Comments have no threads, editing or notifications.
+- The demo accounts include no group organizer, so group permissions are covered by tests only. The demo owner's one seed event starts out waiting for review.
+
 - Residents can't suggest an edit to a particular field from the website. They use "Report a mistake"; suggested edits can be sent through the API.
 
-- Approving an event or creator-work request records the decision only: it doesn't publish anything, and there's no tool for adding events yet. The review card says so.
+- Approving a creator-work request records the decision only. The same is true of an old event request that has no event details; an admin can create the event from it. The review card says so.
 
 - Creator pages, deals and the merch store from the seed aren't built.
 - No owner reminders when facts get old. Owners can press "Still correct", but nothing prompts them to.

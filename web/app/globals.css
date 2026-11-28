@@ -55,6 +55,7 @@
   .card-hover:active { transform: scale(0.995); }
   /* Makes the whole card the link's hit area without wrapping the card in an anchor. */
   .card-link::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+  ol.divide-y > .card-hover:hover { translate: none; box-shadow: none; background: var(--color-bone); }
   .empty { background: var(--color-bone); border: 1px solid var(--color-line); border-radius: 12px; padding: 1.5rem; font-size: 0.9375rem; }
 
   /* Controls */
@@ -78,6 +79,13 @@
   .chip:disabled { opacity: 0.5; cursor: not-allowed; }
   .chip-on, .chip-on:hover:not(:disabled) { background: var(--color-ink); border-color: var(--color-ink); color: #fff; }
 
+  /* Share choices: a plain outlined circle that fills in when pointed at. */
+  .share-dot { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border-radius: 9999px;
+    border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); transition: background-color 150ms, border-color 150ms, transform 150ms; }
+  .group:hover .share-dot, .group:focus-visible .share-dot { background: var(--color-bone); border-color: var(--color-edge); }
+  .group:active .share-dot { transform: scale(0.95); }
+  .group[aria-expanded="true"] .share-dot { background: var(--color-ink); border-color: var(--color-ink); color: #fff; }
+
   /* Status tags */
   .tag { display: inline-block; padding: 0.125rem 0.625rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 500; line-height: 1.6; letter-spacing: 0.05em; text-transform: uppercase; }
   .tag-red { background: var(--color-red-wash); color: var(--color-red-ink); }
@@ -98,10 +106,6 @@
   [data-reveal].reveal-wait { opacity: 0; transform: translateY(12px); }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-
-.events .only-free-note { display: none; }
-.events:has(#free-only:checked) .only-free-note { display: block; }
-.events:has(#free-only:checked) li[data-free="no"] { display: none; }
 
 /* The current page, and the one you point at, get an underline that grows in. */
 .nav-link { position: relative; }
@@ -132,6 +136,17 @@
 @keyframes sunrise { from { opacity: 0; transform: translateY(22px); } }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
+
+/* An event page is read on the go, so its small text is a step larger. */
+.roomy .text-sm { font-size: 1rem; line-height: 1.6; }
+.roomy .text-xs { font-size: 0.875rem; line-height: 1.35; }
+.roomy .meta { font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.55; }
+.roomy .label { font-size: 1rem; }
+.roomy .chip, .roomy .btn, .roomy .link { font-size: 1rem; }
+.roomy .field { font-size: 1.0625rem; }
+.roomy .tag { font-size: 0.8125rem; }
+/* Kept close to the size of the site name above it. */
+.roomy .page-title { font-size: clamp(1.625rem, 4vw, 2rem); line-height: 1.2; }
 
 @media print {
   header, nav, footer { display: none !important; }

@@ -7,7 +7,8 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.security import require_admin
 from app.db import get_db
-from app.models import BoardPost, Business, BusinessRole, Reply, ReviewItem, User
+from app.models import BoardPost, Business, BusinessRole, Record, Reply, ReviewItem, User
+from app.services import events as event_rules
 from app.services.facts import apply_changes
 from app.services.hours import now_in_town
 
@@ -20,6 +21,18 @@ def _item_out(db: Session, it: ReviewItem) -> dict:
            "submitted_by": it.submitted_by, "details": d.get("details"), "business_id": it.business_id,
            "proposed": d.get("proposed"), "field": d.get("field"), "snapshot": d.get("snapshot"),
            "reasons": d.get("reasons"), "decision_reason": d.get("decision_reason")}
+    if it.kind == "event" and d.get("action"):
+        fields = d.get("proposed") or {}
+        before = d.get("before") or {}
+        out |= {"action": d["action"], "urgent": bool(d.get("urgent")), "event_id": d.get("event_id"),
+                "event_title": d.get("event_title"), "proposed": None,
+                "preview": [{"field": k, "old": before.get(k), "new": v} for k, v in fields.items()
+                            if d["action"] == "edit" or v not in (None, "", [])]}
+    if it.kind == "reported_reply" and str(d.get("post_id", "")).startswith("evt_"):
+        out["event_id"] = d["post_id"]
+        reply = db.get(Reply, d.get("reply_id"))
+        if reply is not None and reply.data.get("text") != d.get("snapshot"):
+            out["edited_to"] = reply.data.get("text")
     if it.business_id and (b := db.get(Business, it.business_id)):
         out["business_name"] = b.name
         out["claim_status"] = b.claim_status
@@ -40,11 +53,21 @@ def queue(status: str = Query("pending", max_length=16), kind: str | None = Quer
             items.append({"id": f"post:{p.id}", "kind": "board_post", "status": "pending", "submitted": p.created,
                           "submitted_by": p.author_user_id, "details": p.data.get("body"),
                           "title": p.data.get("title"), "hold_reason": p.data.get("hold_reason")})
+    if kind in (None, "event") and status == "pending":
+        # Events that arrived already waiting, as two in the seed did.
+        for r in db.scalars(select(Record).where(Record.collection == "events")).all():
+            if r.data.get("moderation_status") == "pending":
+                items.append({"id": f"event:{r.id}", "kind": "event", "status": "pending", "submitted": r.data.get("starts"),
+                              "submitted_by": None, "action": "publish", "event_title": r.data.get("title"),
+                              "details": r.data.get("description"), "submitted_by_name": "The events listing",
+                              "preview": [{"field": k, "old": None, "new": r.data.get(k)}
+                                          for k in ("starts", "ends", "location_text", "organizer") if r.data.get(k)]})
     names = {u.id: u.display_name for u in db.scalars(select(User).where(
         User.id.in_({i["submitted_by"] for i in items if i.get("submitted_by")}))).all()}
     for i in items:
-        i["submitted_by_name"] = names.get(i.get("submitted_by"), "Visitor")
-    return sorted(items, key=lambda i: i.get("submitted") or "")
+        i["submitted_by_name"] = names.get(i.get("submitted_by"), i.get("submitted_by_name") or "Visitor")
+    # Removals and cancellations first: people may be relying on that information right now.
+    return sorted(items, key=lambda i: (not i.get("urgent"), i.get("submitted") or ""))
 
 
 class DecisionIn(BaseModel):
@@ -66,6 +89,16 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
         db.commit()
         return {"id": item_id, "status": p.status}
 
+    if item_id.startswith("event:"):
+        r = db.get(Record, ("events", item_id[6:]))
+        if r is None or r.data.get("moderation_status") != "pending":
+            raise HTTPException(404, "No pending event with that id")
+        state = "approved" if approve else "rejected"
+        event_rules.save(r, {**r.data, "moderation_status": state, "history": list(r.data.get("history") or [])},
+                         "published" if approve else "not published", "admin")
+        db.commit()
+        return {"id": item_id, "status": state}
+
     it = db.get(ReviewItem, item_id)
     if it is None or it.status != "pending":
         raise HTTPException(404, "No pending item with that id")
@@ -73,7 +106,9 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
     stamp = now_in_town().strftime("%Y-%m-%d")
     effect = None
     try:
-        if approve and it.kind == "claim" and b:
+        if it.kind == "event" and it.data.get("action"):
+            effect = event_rules.decide_change(db, it, approve)
+        elif approve and it.kind == "claim" and b:
             b.claim_status = "verified"
             b.data = {**b.data, "claim": {"status": "verified", "owner_user_id": it.submitted_by}}
             if not db.scalar(select(BusinessRole).where(BusinessRole.user_id == it.submitted_by,
@@ -94,7 +129,9 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
                                    source=f"marked closed by admin after a removal request {stamp}")
         elif it.kind == "reported_reply" and (r := db.get(Reply, it.data.get("reply_id"))):
             # approve = the report is right: remove the reply; reject = keep it visible
-            r.status = "removed" if approve else "visible"
+            # Keeping never brings back something its author has since deleted.
+            if r.status != "deleted":  # a board reply its author deleted stays that way
+                r.status = "removed" if approve or r.data.get("deleted_by_author") else "visible"
             r.data = {**r.data, "status": r.status, "removal_reason": body.reason if approve else None}
             effect = "Reply removed" if approve else "Reply kept"
     except ValueError as e:

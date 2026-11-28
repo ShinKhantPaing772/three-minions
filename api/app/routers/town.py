@@ -1,4 +1,4 @@
-"""Events, notices and the demo reset."""
+"""Town notices and the demo reset."""
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,54 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.core.security import require_admin
 from app.db import get_db
-from app.models import Business, Record
+from app.models import Record
 from app.services.hours import now_in_town
 
 router = APIRouter(tags=["town"])
-
-
-def _names(db: Session) -> dict:
-    town = db.get(Record, ("town", "town"))
-    names = {("place", p["id"]): p["name"] for p in (town.data.get("places", []) if town else [])}
-    names |= {("group", r.id): r.data.get("name") for r in db.scalars(select(Record).where(Record.collection == "groups"))}
-    names |= {("business", b.id): b.name for b in db.scalars(select(Business))}
-    names[("town", "fergie")] = "Town of Fergie"
-    return names
-
-
-def _ref(names: dict, ref: dict | None) -> dict | None:
-    if not ref:
-        return None
-    return {**ref, "name": names.get((ref.get("kind"), ref.get("id")), "Town of Fergie" if ref.get("kind") == "town" else None)}
-
-
-def _event_out(e: dict, names: dict) -> dict:
-    return {k: e.get(k) for k in ("id", "title", "type", "starts", "ends", "location_text", "description", "is_free",
-                                   "tickets", "event_status", "previous_starts", "rsvp_url", "online_url", "attendance_mode",
-                                   "age_range", "recurrence")} | {"venue": _ref(names, e.get("venue")), "organizer": _ref(names, e.get("organizer"))}
-
-
-@router.get("/events")
-def events(include_past: bool = False, db: Session = Depends(get_db)):
-    now = now_in_town()
-    names = _names(db)
-    out = []
-    for r in db.scalars(select(Record).where(Record.collection == "events")).all():
-        e = r.data
-        if e.get("moderation_status") != "approved":
-            continue
-        end = datetime.fromisoformat(e.get("ends") or e["starts"])
-        if include_past or end >= now:
-            out.append(_event_out(e, names))
-    return sorted(out, key=lambda e: e["starts"])
-
-
-@router.get("/events/{event_id}")
-def event(event_id: str, db: Session = Depends(get_db)):
-    r = db.get(Record, ("events", event_id))
-    if r is None or r.data.get("moderation_status") != "approved":
-        raise HTTPException(404, "No event with that id")
-    return _event_out(r.data, _names(db))
 
 
 @router.get("/notices")
