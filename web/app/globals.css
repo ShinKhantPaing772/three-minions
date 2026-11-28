@@ -171,7 +171,19 @@ main:has(.review-book) { padding-top: 1.25rem !important; }
 .nav-scroll[data-more~="left"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); }
 .nav-scroll[data-more~="left"][data-more~="right"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
 
+/* The board flyer: on screen, a sheet pinned to a corkboard with a red pushpin. */
+.corkboard { background-color: #d9c4a0; background-image: radial-gradient(rgb(110 80 40 / 0.22) 1px, transparent 1.5px), radial-gradient(rgb(255 255 255 / 0.28) 1px, transparent 1.5px);
+  background-size: 11px 11px, 17px 17px; background-position: 0 0, 5px 8px; }
+.pushpin { position: absolute; top: -0.7rem; left: 50%; width: 1.5rem; height: 1.5rem; margin-left: -0.75rem; border-radius: 9999px; background: #9f2f2d;
+  box-shadow: inset -3px -3px 0 rgb(0 0 0 / 0.22), inset 3px 3px 0 rgb(255 255 255 / 0.25), 2px 5px 6px rgb(0 0 0 / 0.3); }
+/* Words running up each tear-off strip. */
+.tear-text { writing-mode: vertical-rl; rotate: 180deg; }
+
 @media print {
+  /* The flyer keeps its coloured band on paper, and starts at the top of the sheet. */
+  .flyer-page, .flyer-page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .corkboard { background: none; }
+  main:has(.flyer-page) { padding: 0 !important; }
   header, nav, footer { display: none !important; }
   body { background: #fff; color: #000; }
   /* The week sheet starts at the top of the paper, to fit on as few pages as it can. */
