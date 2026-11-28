@@ -167,22 +167,55 @@ def edit_reply(reply_id: str, body: ReplyEditIn, request: Request, user: User = 
     return {"id": r.id, "text": r.data.get("text"), "edited": r.data.get("edited")}
 
 
-@router.post("/{post_id}/reactions/{kind}")
-def react(post_id: str, kind: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+def _my_reactions(db: Session, user_id: str, post_id: str) -> list[Record]:
+    """The user's reactions on a post. Seed rows and new rows use different ids, so match on the data."""
+    rows = db.scalars(select(Record).where(Record.collection == "reactions")).all()
+    return [r for r in rows if r.data.get("user_id") == user_id and r.data.get("target_kind") == "post"
+            and r.data.get("target_id") == post_id]
+
+
+def _reactable(db: Session, post_id: str, kind: str) -> BoardPost:
     if kind not in REACTIONS:
         raise HTTPException(422, f"Use one of {sorted(REACTIONS)}")
     p = db.get(BoardPost, post_id)
     if p is None or p.status != "approved":
         raise HTTPException(404, "No post with that id")
-    rid = f"{user.id}:{post_id}:{kind}"
-    if db.get(Record, ("reactions", rid)) is None:
-        db.add(Record(collection="reactions", id=rid,
-                      data={"user_id": user.id, "target_kind": "post", "target_id": post_id, "kind": kind}))
+    return p
+
+
+@router.get("/{post_id}/reactions/mine")
+def my_reactions(post_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """Which reactions the viewer has given this post, so the buttons can show as pressed."""
+    return {"kinds": sorted({r.data.get("kind") for r in _my_reactions(db, user.id, post_id)})}
+
+
+@router.post("/{post_id}/reactions/{kind}")
+def react(post_id: str, kind: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    p = _reactable(db, post_id, kind)
+    if not any(r.data.get("kind") == kind for r in _my_reactions(db, user.id, post_id)):
+        db.add(Record(collection="reactions", id=f"{user.id}:{post_id}:{kind}",
+                      data={"user_id": user.id, "target_kind": "post", "target_id": post_id, "kind": kind,
+                            "created": now_in_town().strftime("%Y-%m-%dT%H:%M")}))
         counts = dict(p.data.get("reaction_counts") or {})
         counts[kind] = counts.get(kind, 0) + 1
         p.data = {**p.data, "reaction_counts": counts}
         db.commit()
-    return p.data["reaction_counts"]
+    return p.data.get("reaction_counts") or {}
+
+
+@router.delete("/{post_id}/reactions/{kind}")
+def unreact(post_id: str, kind: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """Take a reaction back. Doing it twice is harmless."""
+    p = _reactable(db, post_id, kind)
+    mine = [r for r in _my_reactions(db, user.id, post_id) if r.data.get("kind") == kind]
+    if mine:
+        for r in mine:
+            db.delete(r)
+        counts = dict(p.data.get("reaction_counts") or {})
+        counts[kind] = max(counts.get(kind, 0) - len(mine), 0)
+        p.data = {**p.data, "reaction_counts": counts}
+        db.commit()
+    return p.data.get("reaction_counts") or {}
 
 
 @router.delete("/replies/{reply_id}")
