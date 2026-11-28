@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -47,6 +48,9 @@ export default function SignupPage() {
         <input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)}
           className="field" />
       </div>
+      <p className="text-sm text-muted">
+        By creating an account you agree to our <Link href="/privacy" className="link">privacy and terms</Link>.
+      </p>
       <button disabled={busy} className="btn btn-primary w-full">
         {busy ? "Creating account…" : "Create account"}
       </button>
