@@ -1,0 +1,21 @@
+# Render blueprint for the API. The Postgres database is on Neon, and the website deploys to Vercel (root directory: web).
+services:
+  - type: web
+    name: fergie-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      # Neon's connection string. Enter it in Render's dashboard; never commit it.
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # The website's address, for example https://your-site.vercel.app (no trailing slash)
+      - key: CORS_ORIGINS
+        sync: false
+      # Render's proxy is the only way in, so trust its forwarded client address for rate limits.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"

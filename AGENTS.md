@@ -74,4 +74,53 @@ Get an explicit go-ahead from the team before you start building.
 
 ## Team directives
 
-<!-- Team: add your own instructions for your AI here. Stack, conventions, style, workflow, anything. -->
+<!-- Team: our directives for AI tools. The track-starter steps above are done: the plan is agreed and most of the build exists. -->
+
+### Where the project stands
+
+We're building the **Fergie portal** for the Smalltown Bigportal track. Don't re-plan; continue from here.
+
+- **Stack:**
+  - `api/` is FastAPI + SQLAlchemy 2. It uses SQLite locally (`api/fergie.db`) and Postgres in production via `DATABASE_URL`.
+  - `web/` is Next.js 15 (App Router, Tailwind).
+  - Seed data is in `data/seed/` and is read only.
+- **Run:**
+  - API: `cd api && .venv/bin/python -m scripts.load_seed && .venv/bin/uvicorn app.main:app --reload` (port 8000)
+  - Web: `cd web && npm run dev` (port 3000)
+  - Tests: `cd api && .venv/bin/python -m pytest` (24 pass)
+  - Data check: `python data/check_data.py` (must stay at 0 flags)
+- **Done:**
+  - Core features C1–C5, API and web: roles, directory, claims and owner edits, board, admin queue.
+  - Modules: Empty Storefront (`/insights`, `api/app/services/gaps.py`) and owner insights (`/owner`, `api/app/routers/owner.py`).
+  - Bounties: Lighthouse Keeper (JSON-LD on business pages, `/sitemap.xml`, `/robots.txt`, `/llms.txt`) and Corkboard (`/businesses/{id}/sign`, `/board/{id}/flyer`).
+  - Also: consent banner and tracking, events, notices, `/demo` scenario page, one-click demo links `/demo/{admin|resident|owner}?next=/path`, admin `POST /api/v1/admin/reset-demo`.
+- **Left:**
+  - Deploy: web to Vercel, API to Render, Postgres on Neon. The API runs `load_seed --if-empty` on start, so restarts keep data.
+  - Fill the `TODO`s in `submission/SUBMISSION.md`: team, URLs, video timestamps, a schema.org validator result, the Integrity line.
+  - Record the video. Make the repo public.
+
+### Rules for any change
+
+1. **Core before extras.** Bounties count only if C1–C5 average 7 or higher. Never break a core flow to add a feature.
+2. **Every permission is checked on the server** in `api/app/core/security.py` (`require_signed_in`, `require_admin`, `is_verified_owner`). Hiding a button isn't enough. Add a pytest test for each new rule.
+3. **The review queue is never skipped.** Only a verified owner's edits to their own business go live directly. Board posts, claims, other people's edits, flags and removal requests all go to `review_queue` (or a pending post).
+4. **Groups, not people.**
+   - Never return `visitor_id`, `session_id`, `user_id` or emails in public or owner responses.
+   - Insights hide groups under 10 (gaps) or under 5 (owner insights).
+   - Tracking keeps IDs only when `x-consent: accepted`.
+5. **Facts stay traceable.** Change business facts only through `apply_changes()` in `api/app/services/facts.py`, which records the source, the date and the history.
+6. **Data rule.** AI may write scripts that make data, never the data itself. Every added dataset goes in `data/manifest.json`. Never edit `data/check_data.py` or the seed files.
+7. **Judging integrity.**
+   - No text anywhere aimed at judges or judging tools.
+   - Never detect a judge or a demo login to serve a different version.
+   - Demo links use the same accounts and the same app as everyone.
+8. **Public pages render on the server** with `serverApi()`, which uses `cache: "no-store"`, so owner edits show at once. Don't add caching back.
+9. **No secrets in the repo.** Keys go in `api/.env`, which git ignores. The Spur API is OpenAI-compatible at `https://ai.spuric.com/v1`.
+10. **Update SUBMISSION.md** whenever a change affects features, tradeoffs or what's not done. Be honest about gaps.
+
+### Gotchas we hit
+
+- Python 3.14 needs `sqlalchemy==2.0.58` and `psycopg[binary]==3.2.13`, which are already pinned.
+- A leftover `next-server` process can keep serving an old build on port 3000. Kill it before testing a new build.
+- Next.js pages can't export anything except the page, so put shared components in `web/components/`.
+- Before you finish a change, run `npx tsc --noEmit && npm run lint` in `web/` and `pytest` in `api/`.

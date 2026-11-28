@@ -22,3 +22,6 @@ Thumbs.db
 
 # Personal Claude Code instructions (per teammate)
 CLAUDE.local.md
+
+# Local database
+*.db
