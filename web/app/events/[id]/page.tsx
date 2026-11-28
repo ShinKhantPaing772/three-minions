@@ -3,17 +3,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
+import { EventComments } from "@/components/EventComments";
+import { EventFacts } from "@/components/EventFacts";
+import { EventManage } from "@/components/EventManage";
 import { Icon } from "@/components/Icon";
-import { ShareButton } from "@/components/ShareButton";
-import { serverApiIfFound } from "@/lib/api";
-import { hasEnded, longWhen, repeats, sameDay, STATUS, timeOnly, when, type Ev } from "@/lib/events";
+import { ShareEvent } from "@/components/ShareEvent";
+import { serverApi, serverApiIfFound } from "@/lib/api";
+import { dateTime } from "@/lib/format";
+import { FIELD_NAMES, hasEnded, longWhen, repeats, STATUS, when, type Comment, type Ev, type Unavailable } from "@/lib/events";
 import { clip, pageMeta, SITE_URL } from "@/lib/site";
 
-const load = (id: string) => serverApiIfFound<Ev>(`/events/${encodeURIComponent(id)}`);
+const load = (id: string) => serverApiIfFound<Ev | Unavailable>(`/events/${encodeURIComponent(id)}`);
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const e = await load((await params).id);
   if (!e) return { title: "Event not found" };
+  if ("unavailable" in e) return { title: "Event unavailable", robots: { index: false } };
   const state = STATUS[e.event_status] ? `${STATUS[e.event_status]}. ` : "";
   return pageMeta({ title: e.title, path: `/events/${e.id}`, type: "article",
     description: clip(`${state}${longWhen(e.starts)}${e.location_text ? `, ${e.location_text}` : ""}. ${e.description ?? ""}`) });
@@ -45,6 +50,18 @@ function jsonLd(e: Ev) {
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
   const e = await load((await params).id);
   if (!e) notFound();
+  if ("unavailable" in e) {
+    return (
+      <div className="mx-auto max-w-md space-y-5 py-8 text-center">
+        <h1 className="page-title">{e.unavailable === "review" ? "This event is unavailable while it's being reviewed" : "This event is no longer listed"}</h1>
+        <p>{e.unavailable === "review" ? "Check back later, or contact the organizer before making plans." : "It was removed from Fergie's events."}</p>
+        <Link href="/events" className="btn btn-primary">See other events</Link>
+      </div>
+    );
+  }
+  const comments = await serverApi<Comment[]>(`/events/${e.id}/comments`).catch(() => null);
+  // "created" isn't a change worth listing on its own.
+  const changes = (e.history ?? []).filter((h) => h.what !== "created").reverse();
   const ended = hasEnded(e);
   // Nobody should be sent to sign up for something that's off or over.
   const off = ended || e.event_status === "cancelled" || e.event_status === "postponed";
@@ -52,14 +69,13 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const business = e.organizer?.kind === "business" ? `/businesses/${e.organizer.id}` : null;
 
   return (
-    <article className="mx-auto max-w-3xl space-y-8">
+    <article className="roomy mx-auto max-w-3xl space-y-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(e)).replace(/</g, "\\u003c") }} />
       <BackLink href="/events">All events</BackLink>
       <header className="space-y-3 border-b border-line pb-6">
         <div className="flex flex-wrap gap-2">
           {STATUS[e.event_status] && <span className={`tag ${e.event_status === "cancelled" ? "tag-red" : "tag-yellow"}`}>{STATUS[e.event_status]}</span>}
           {ended && <span className="tag tag-plain">This date has passed</span>}
-          {e.is_free && <span className="tag tag-green">Free</span>}
           {e.type && <span className="tag tag-plain">{e.type.replace(/_/g, " ")}</span>}
         </div>
         <h1 className="page-title">{e.title}</h1>
@@ -67,31 +83,53 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
       {e.event_status === "cancelled" && <p className="rounded-lg bg-red-wash px-4 py-3 text-sm font-medium text-red-ink">This event is cancelled.</p>}
       {e.event_status === "postponed" && <p className="rounded-lg bg-yellow-wash px-4 py-3 text-sm font-medium text-yellow-ink">This event is postponed. Check with the organizer before making plans.</p>}
-      {e.description && <p className="lede">{e.description}</p>}
+      <EventFacts event={e} ended={ended}
+        organizer={e.organizer?.name ? (business ? <Link href={business} className="link">{e.organizer.name}</Link> : e.organizer.name) : null} />
 
-      <dl className="card divide-y divide-line !py-2">
-        <Row label={e.event_status === "postponed" || e.event_status === "cancelled" ? "Listed date" : "When"}>
-          {longWhen(e.starts)}{e.ends ? ` to ${sameDay(e.starts, e.ends) ? timeOnly(e.ends) : longWhen(e.ends)}` : ""}
-        </Row>
-        {!!e.previous_starts?.length && <Row label="Was">{e.previous_starts.map(when).join(", then ")}</Row>}
-        {series && <Row label="Repeats">{series.rule}{series.skips && <span className="meta block">{series.skips}</span>}</Row>}
-        {e.location_text && <Row label="Where">{e.location_text}</Row>}
-        {e.attendance_mode === "online" && !e.location_text && <Row label="Where">Online</Row>}
-        {e.attendance_mode === "mixed" && <Row label="How to attend">In person or online</Row>}
-        {e.age_range && <Row label="Ages">{e.age_range}</Row>}
-        {e.organizer?.name && <Row label="Organizer">{business ? <Link href={business} className="link">{e.organizer.name}</Link> : e.organizer.name}</Row>}
-        {!!e.tickets?.length && (
-          <Row label="Listed prices">
-            <ul>{e.tickets.map((t) => <li key={t.name}>{t.name}: {t.price === 0 ? "Free" : `$${t.price} ${t.currency}`}{t.availability === "sold_out" ? " (sold out)" : ""}</li>)}</ul>
-          </Row>
-        )}
-      </dl>
+      {!off && (e.rsvp_url || e.online_url) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {e.rsvp_url && <a href={e.rsvp_url} rel="noopener" className="btn btn-primary"><Icon name="calendar" />RSVP with the organizer</a>}
+          {e.online_url && <a href={e.online_url} rel="noopener" className="btn btn-secondary"><Icon name="globe" />Join online</a>}
+        </div>
+      )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {!off && e.rsvp_url && <a href={e.rsvp_url} rel="noopener" className="btn btn-primary"><Icon name="calendar" />RSVP with the organizer</a>}
-        {!off && e.online_url && <a href={e.online_url} rel="noopener" className="btn btn-secondary"><Icon name="globe" />Join online</a>}
-        <ShareButton title={e.title} />
-      </div>
+      {e.description && (
+        <section className="space-y-2">
+          <h2 className="section-title">About this event</h2>
+          <p className="whitespace-pre-line text-lg leading-relaxed">{e.description}</p>
+        </section>
+      )}
+
+      {(series || e.age_range || e.capacity || e.previous_starts?.length) ? (
+        <dl className="card divide-y divide-line !py-2">
+          {!!e.previous_starts?.length && <Row label="Was">{e.previous_starts.map(when).join(", then ")}</Row>}
+          {series && <Row label="Repeats">{series.rule}{series.skips && <span className="meta block">{series.skips}</span>}</Row>}
+          {e.age_range && <Row label="Ages">{e.age_range}</Row>}
+          {!!e.capacity && <Row label="Capacity">{e.capacity.toLocaleString("en-CA")}</Row>}
+        </dl>
+      ) : null}
+
+      <ShareEvent path={`/events/${e.id}`}
+        summary={`${STATUS[e.event_status] ? `${STATUS[e.event_status]}: ` : ""}${e.title}, ${longWhen(e.starts)}`} />
+
+      <EventManage id={e.id} organizer={e.organizer} status={e.event_status} repeats={!!e.recurrence} />
+
+      {changes.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-medium text-ink">Changes to this listing</h2>
+          <ul className="space-y-1">
+            {changes.map((h, i) => (
+              <li key={i} className="meta">
+                {dateTime(h.at)}: <span className="capitalize">{h.what}</span> by {h.source === "admin" ? "an admin" : "the organizer"}
+                {h.what === "edited" && h.changed.length ? ` (${h.changed.map((c) => FIELD_NAMES[c] ?? c).join(", ").toLowerCase()})` : ""}
+                {h.earlier.title ? `. Title was "${h.earlier.title}"` : ""}{h.earlier.location_text ? `. Place was ${h.earlier.location_text}` : ""}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <EventComments key={e.id} id={e.id} initial={comments} />
     </article>
   );
 }
@@ -99,8 +137,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr]">
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className="text-sm text-ink">{children}</dd>
+      <dt className="text-base text-muted">{label}</dt>
+      <dd className="text-base font-medium text-ink">{children}</dd>
     </div>
   );
 }
