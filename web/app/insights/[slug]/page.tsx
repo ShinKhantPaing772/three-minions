@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
 import { CountUp } from "@/components/CountUp";
+import { DemandChart } from "@/components/DemandChart";
 import { ShareButton } from "@/components/ShareButton";
-import { Spark } from "@/components/Spark";
 import { serverApi } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { pageMeta } from "@/lib/site";
-import { gapPath, type Gaps } from "@/lib/types";
+import { gapPath, TREND, type Gaps } from "@/lib/types";
 
 /** Only gaps the API already publishes get a page, so needs below the privacy limit stay private. */
 async function load(slug: string) {
@@ -31,19 +31,22 @@ export default async function GapPage({ params }: { params: Promise<{ slug: stri
   if (!data) notFound();
   const { report, gap } = data;
   const others = report.gaps.filter((g) => g.key !== gap.key);
-  const stats: [string, number, string, string][] = [
+  const [trend, colour] = TREND[gap.trend];
+  const tallest = Math.max(0, ...report.gaps.flatMap((g) => g.period_visitors.map((n) => n ?? 0)));
+  const stats: [string, number | null, string, string][] = [
     ["People who searched", gap.visitors, "", "Each person is counted once, and only if they agreed to be counted."],
     ["Searches", gap.searches, "", "Every search for this need, including repeats and visits without consent."],
     ["Found nothing", Math.round(gap.zero_result_share * 100), "%", "Share of those searches that returned no business."],
-    ["Out of town", Math.round(gap.out_of_town_share * 100), "%", "Share of weekly visitors from outside Fergie."],
+    ["Out of town", gap.out_of_town_share === null ? null : Math.round(gap.out_of_town_share * 100), "%",
+      `Share of the people counted who searched from outside Fergie. Shown only when at least ${report.min_visitors} people were outside and at least ${report.min_visitors} weren't.`],
   ];
   return (
     <article className="mx-auto max-w-4xl space-y-10">
       <BackLink href="/insights">Everything Fergie is looking for</BackLink>
       <header className="space-y-3 border-b border-line pb-8">
-        <span className="tag tag-blue">{gap.trend}</span>
+        <span className={`tag ${colour}`}>{trend}</span>
         <h1 className="page-title">{gap.label}</h1>
-        <p className="lede">People searched Fergie&apos;s site for this and mostly found nothing in town.</p>
+        <p className="lede">People searched Fergie&apos;s site for this, and most searches found nothing.</p>
         <p className="meta">Searches from {dateTime(report.period.from)} to {dateTime(report.period.to)}</p>
       </header>
 
@@ -51,15 +54,18 @@ export default async function GapPage({ params }: { params: Promise<{ slug: stri
         {stats.map(([label, value, suffix, note]) => (
           <div key={label} className="card">
             <dt className="text-sm text-muted">{label}</dt>
-            <dd className="font-serif text-4xl text-ink"><CountUp value={value} suffix={suffix} /></dd>
+            <dd className="flex items-center justify-between gap-3 font-serif text-4xl text-ink">
+              <span>{value === null ? "Too few to show" : <CountUp value={value} suffix={suffix} />}</span>
+              {suffix === "%" && value !== null && <Ring percent={value} />}
+            </dd>
             <dd className="meta mt-2">{note}</dd>
           </div>
         ))}
       </dl>
 
-      <section className="card space-y-4 text-blue-ink">
-        <h2 className="section-title">Interest week by week</h2>
-        <Spark values={gap.weekly_visitors} label={gap.label} min={report.min_visitors} large />
+      <section className="card space-y-4">
+        <h2 className="section-title">Interest over time</h2>
+        <DemandChart counts={gap.period_visitors} periods={report.periods} min={report.min_visitors} max={tallest} large />
       </section>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -70,15 +76,16 @@ export default async function GapPage({ params }: { params: Promise<{ slug: stri
           </ul>
         </section>
         <section className="card space-y-3">
-          <h2 className="section-title">Closest in town today</h2>
+          <h2 className="section-title">Related in town today</h2>
           {gap.closest_businesses.length ? (
             <>
               <ul className="divide-y divide-line">
                 {gap.closest_businesses.map((b) => <li key={b.id} className="py-2"><Link href={`/businesses/${b.id}`} className="link">{b.name}</Link></li>)}
               </ul>
-              <p className="meta">These listings are related. None offers this directly.</p>
+              <p className="meta">These listings are related. We found none that offers this.</p>
             </>
-          ) : <p className="text-sm">No business in Fergie offers this today.</p>}
+          ) : <p className="text-sm">No listing we found offers this yet.</p>}
+          <p className="text-sm">Do you offer it? <Link href="/directory" className="link">Find your listing</Link> and update it.</p>
         </section>
       </div>
 
@@ -97,5 +104,15 @@ export default async function GapPage({ params }: { params: Promise<{ slug: stri
         </nav>
       )}
     </article>
+  );
+}
+
+/** A share as a ring. It repeats the number beside it, so screen readers skip it. */
+function Ring({ percent }: { percent: number }) {
+  return (
+    <svg viewBox="0 0 36 36" aria-hidden="true" className="h-14 w-14 shrink-0 -rotate-90 text-blue-ink">
+      <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="5" opacity="0.15" />
+      <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="5" pathLength={100} strokeDasharray={`${percent} 100`} />
+    </svg>
   );
 }
