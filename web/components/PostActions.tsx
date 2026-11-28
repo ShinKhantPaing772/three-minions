@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 
@@ -17,6 +17,25 @@ export function PostActions({ id, title, counts }: { id: string; title: string; 
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mine, setMine] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!session) { setMine(new Set()); return; }
+    api<{ kinds: string[] }>(`/board/${id}/reactions/mine`).then((r) => setMine(new Set(r.kinds))).catch(() => {});
+  }, [session, id]);
+
+  async function toggle(k: string) {
+    const on = mine.has(k);
+    setBusy(true);
+    try {
+      setC(await api(`/board/${id}/reactions/${k}`, { method: on ? "DELETE" : "POST" }));
+      setMine((m) => { const n = new Set(m); if (on) n.delete(k); else n.add(k); return n; });
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Couldn't save your reaction. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function share() {
     const url = window.location.href;
@@ -30,14 +49,10 @@ export function PostActions({ id, title, counts }: { id: string; title: string; 
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         {Object.keys(LABELS).map((k) => (
-          <button key={k} disabled={!session || busy} title={session ? "" : "Sign in to react"}
-            onClick={async () => {
-              setBusy(true);
-              try { setC(await api(`/board/${id}/reactions/${k}`, { method: "POST" })); }
-              catch (err) { setMsg(err instanceof Error ? err.message : "Couldn't save your reaction. Try again."); }
-              finally { setBusy(false); }
-            }}
-            className="chip">
+          <button key={k} type="button" disabled={!session || busy} aria-pressed={mine.has(k)}
+            title={!session ? "Sign in to react" : mine.has(k) ? "Tap again to take it back" : ""}
+            onClick={() => toggle(k)}
+            className={`chip ${mine.has(k) ? "chip-on" : ""}`}>
             {LABELS[k]} <span key={c[k] ?? 0} className="pop inline-block">{c[k] ?? 0}</span>
           </button>
         ))}
