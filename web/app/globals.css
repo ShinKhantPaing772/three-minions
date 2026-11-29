@@ -251,14 +251,14 @@ main:has(.review-book) { padding-top: 1.25rem !important; }
 /* Words running up each tear-off strip. */
 .tear-text { writing-mode: vertical-rl; rotate: 180deg; }
 
-/* The phone side menu slides in from the left, and Ask Fergie from the right, unless the device asks for less motion. */
+/* The phone side menu slides in from the left, and Ask Fergie rises from its corner button, unless the device asks for less motion. */
 @media screen and (prefers-reduced-motion: no-preference) {
   .side-menu { animation: menu-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
   .side-menu-fade { animation: menu-fade 220ms ease-out; }
-  .ask-panel { animation: ask-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .ask-panel { animation: ask-in 200ms cubic-bezier(0.16, 1, 0.3, 1); transform-origin: bottom right; }
 }
 @keyframes menu-in { from { transform: translateX(-100%); } }
-@keyframes ask-in { from { transform: translateX(100%); } }
+@keyframes ask-in { from { opacity: 0; transform: translateY(16px) scale(0.98); } }
 @keyframes menu-fade { from { opacity: 0; } }
 @media print {
   /* The flyer keeps its coloured band on paper, and starts at the top of the sheet. */

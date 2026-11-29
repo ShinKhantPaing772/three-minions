@@ -1,4 +1,7 @@
 """Ask Fergie: questions about the town, answered from its own public listings (see services/assistant.py)."""
+import logging
+import time
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -9,6 +12,7 @@ from app.services.llm import ModelUnavailable
 from app.services.ratelimit import limit
 
 router = APIRouter(tags=["assistant"])
+log = logging.getLogger("uvicorn.error")
 
 
 class AskIn(BaseModel):
@@ -23,7 +27,10 @@ def ask(body: AskIn, request: Request, db: Session = Depends(get_db)):
     """Anyone can ask, signed in or not, and it doesn't look at who's asking, so everyone gets the same answer.
     Nothing about the question is kept. It goes to the AI provider with the public records the search found."""
     limit(request, "assistant", 20, 600, "That's a lot of questions in a few minutes. Try again shortly.")
+    started = time.monotonic()
     try:
         return assistant.ask(db, body.question, body.earlier[-4:])
-    except ModelUnavailable:
+    except ModelUnavailable as e:
+        # Why the AI service failed and how long it took, for the host's logs. Never the question or the key.
+        log.warning("Ask Fergie: the AI service failed after %.1fs: %s", time.monotonic() - started, e)
         raise HTTPException(503, "Ask Fergie isn't available right now. The directory, events and notices pages still work.")
