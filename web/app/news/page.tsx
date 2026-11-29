@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { Icon } from "@/components/Icon";
 import { PageHeader } from "@/components/PageHeader";
+import { SourceIcon, sourceLook } from "@/components/SourceTag";
 import { serverApi } from "@/lib/api";
 import { host, refHref, type News, type Ref, type Story } from "@/lib/community";
 import { dateTime } from "@/lib/format";
@@ -32,10 +33,19 @@ function Names({ label, refs }: { label: string; refs: Ref[] }) {
   );
 }
 
-function Item({ s }: { s: Story }) {
+/** "2026-11" as "November", with the year too when the stories span more than one. Written in full, as a
+ *  short form beside a number, like "Aug 2", reads as a day. */
+const filterMonth = (ym: string, withYear: boolean) =>
+  new Date(`${ym}-15T12:00:00Z`).toLocaleDateString("en-CA", { month: "long", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+
+function Item({ s, kind, index }: { s: Story; kind?: string | null; index: number }) {
   return (
-    <li data-reveal className="card space-y-2">
-      <p className="eyebrow">{s.outlet.name} · {dateTime(s.published)}{s.section ? ` · ${s.section}` : ""}</p>
+    <li className={`source-${sourceLook(kind).key} card kind-card rise space-y-2`} style={{ "--index": Math.min(index, 6) } as React.CSSProperties}>
+      {/* The outlet's name is always written, so nothing depends on its colour. */}
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="kind-tag"><SourceIcon kind={kind} />{s.outlet.name}</span>
+        <span className="eyebrow">{dateTime(s.published)}{s.section ? ` · ${s.section}` : ""}</span>
+      </p>
       <h3 className="card-title"><a href={s.url} rel="noopener" className="hover:underline">{s.headline}</a></h3>
       {s.summary && <p className="text-sm">{s.summary}</p>}
       {(s.about || s.mentions.length > 0) && (
@@ -54,16 +64,47 @@ function Item({ s }: { s: Story }) {
   );
 }
 
-export default async function LocalNews() {
+/** One filter button, with the number of stories it would show written underneath in words, so it can't
+ *  be taken for a date. It keeps your place on the page. */
+function Choice({ href, on, count, look, children }: { href: string; on: boolean; count: number; look?: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} scroll={false} aria-current={on ? "true" : undefined}
+      className={`chip flex-col !items-start !gap-0 !py-1.5 ${look ? `kind-filter source-${look}` : ""} ${on ? "chip-on" : ""} ${count === 0 && !on ? "opacity-60" : ""}`}>
+      <span className="flex items-center gap-1.5 font-medium">{children}</span>
+      <span className="text-xs tabular-nums opacity-70">{count} {count === 1 ? "story" : "stories"}</span>
+    </Link>
+  );
+}
+
+export default async function LocalNews({ searchParams }: { searchParams: Promise<{ month?: string; outlet?: string }> }) {
+  const sp = await searchParams;
   const { outlets, stories } = await serverApi<News>("/news");
+  const allMonths = [...new Set(stories.map((s) => s.published.slice(0, 7)))]; // newest first, like the stories
+  // A month or outlet we don't have, say from an old link, counts as no choice.
+  const month = allMonths.find((m) => m === sp.month);
+  const outlet = outlets.find((o) => o.id === sp.outlet);
+  const inMonth = (s: Story, m?: string) => !m || s.published.startsWith(m);
+  const fromOutlet = (s: Story, id?: string) => !id || s.outlet.id === id;
+  const shown = stories.filter((s) => inMonth(s, month) && fromOutlet(s, outlet?.id));
+  // Each button counts what it would show alongside the other choice.
+  const countMonth = (m?: string) => stories.filter((s) => inMonth(s, m) && fromOutlet(s, outlet?.id)).length;
+  const countOutlet = (id?: string) => stories.filter((s) => inMonth(s, month) && fromOutlet(s, id)).length;
+  // The choices live in the address, so they can be shared and work without JavaScript.
+  const link = (m?: string, o?: string) => {
+    const q = new URLSearchParams({ ...(m ? { month: m } : {}), ...(o ? { outlet: o } : {}) }).toString();
+    return q ? `/news?${q}` : "/news";
+  };
+  const years = new Set(allMonths.map((m) => m.slice(0, 4))).size > 1;
+  const kinds = new Map(outlets.map((o) => [o.id, o.kind]));
+
   // Stories arrive newest first, so each month's list keeps that order.
   const months = new Map<string, Story[]>();
-  for (const s of stories) {
+  for (const s of shown) {
     const ym = s.published.slice(0, 7);
     months.set(ym, [...(months.get(ym) ?? []), s]);
   }
   return (
-    <div className="mx-auto max-w-3xl space-y-12">
+    <div className="mx-auto max-w-3xl space-y-10">
       <PageHeader eyebrow="From local outlets" title="Local news">
         <p>
           Headlines from the people who report on Fergie. Each story lives on its outlet&apos;s own site: we show the
@@ -71,31 +112,59 @@ export default async function LocalNews() {
         </p>
       </PageHeader>
 
-      <section className="space-y-4" aria-labelledby="outlets">
+      {stories.length > 0 && (
+        <div className="space-y-4">
+          <nav aria-label="Filter by month" className="space-y-1.5">
+            <p className="eyebrow" aria-hidden="true">Month</p>
+            <div className="flex flex-wrap gap-2">
+              <Choice href={link(undefined, outlet?.id)} on={!month} count={countMonth()}>All months</Choice>
+              {allMonths.map((m) => <Choice key={m} href={link(m, outlet?.id)} on={month === m} count={countMonth(m)}>{filterMonth(m, years)}</Choice>)}
+            </div>
+          </nav>
+          <nav aria-label="Filter by source" className="space-y-1.5">
+            <p className="eyebrow" aria-hidden="true">Source</p>
+            <div className="flex flex-wrap gap-2">
+              <Choice href={link(month)} on={!outlet} count={countOutlet()}>All sources</Choice>
+              {outlets.map((o) => (
+                <Choice key={o.id} href={link(month, o.id)} on={outlet?.id === o.id} count={countOutlet(o.id)} look={sourceLook(o.kind).key}>
+                  <SourceIcon kind={o.kind} />{o.name}
+                </Choice>
+              ))}
+            </div>
+          </nav>
+          <p className="meta" role="status">
+            Showing {shown.length} of {stories.length} {stories.length === 1 ? "story" : "stories"} · newest first
+            {(month || outlet) && <> · <Link href="/news" scroll={false} className="link">Clear filters</Link></>}
+          </p>
+        </div>
+      )}
+
+      {shown.length ? [...months].map(([ym, list]) => (
+        <section key={ym} className="space-y-4">
+          <h2 className="section-title">{monthName(ym)}</h2>
+          <ul className="space-y-3">{list.map((s, i) => <Item key={s.id} s={s} kind={kinds.get(s.outlet.id)} index={i} />)}</ul>
+        </section>
+      )) : stories.length ? (
+        <p className="empty">
+          No stories from {outlet?.name ?? "any source"}{month ? ` in ${monthName(month)}` : ""} are listed here.{" "}
+          <Link href="/news" className="link">Clear filters</Link>
+        </p>
+      ) : <p className="empty">No local stories yet.</p>}
+
+      {/* After the stories, so the news comes first. */}
+      <section className="space-y-3 border-t border-line pt-8" aria-labelledby="outlets">
         <h2 id="outlets" className="section-title">Where the news comes from</h2>
-        <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+        <ul className="space-y-2">
           {outlets.map((o) => (
-            <li key={o.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4 sm:px-6">
-              <div className="min-w-0">
-                <h3 className="card-title">{o.name}</h3>
-                <p className="meta">{o.kind ? `${o.kind} · ` : ""}{o.stories} {o.stories === 1 ? "story" : "stories"} listed here</p>
-              </div>
-              {o.website && (
-                <a href={o.website} rel="noopener" className="btn btn-secondary max-w-full">
-                  <Icon name="globe" /><span className="truncate">{host(o.website)}</span>
-                </a>
-              )}
+            <li key={o.id} className={`source-${sourceLook(o.kind).key} kind-filter flex flex-wrap items-center gap-x-3 gap-y-1 text-sm`}>
+              <SourceIcon kind={o.kind} />
+              <span className="font-medium text-ink">{o.name}</span>
+              {o.kind && <span className="meta">{o.kind}</span>}
+              {o.website && <a href={o.website} rel="noopener" className="tap link max-w-full truncate">{host(o.website)}</a>}
             </li>
           ))}
         </ul>
       </section>
-
-      {stories.length ? [...months].map(([ym, list]) => (
-        <section key={ym} className="space-y-4">
-          <h2 className="section-title">{monthName(ym)}</h2>
-          <ul className="space-y-3">{list.map((s) => <Item key={s.id} s={s} />)}</ul>
-        </section>
-      )) : <p className="empty">No local stories yet.</p>}
     </div>
   );
 }
