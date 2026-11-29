@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import is_admin, is_verified_owner, optional_user, owned_business_ids, require_signed_in
 from app.db import get_db
-from app.models import Activity, Business, User
+from app.models import Activity, Business, Record, User
 from app.services.ratelimit import limit
 from app.services.tracking import log_event
 
@@ -31,6 +31,16 @@ def _suppress(counter: Counter, people: dict) -> dict:
     return shown
 
 
+def _followers(db: Session, business_id: str) -> int | None:
+    """How many people with an open account follow this business: a total, never who, and none below MIN_PEOPLE.
+    Shown only to its owner, so it never becomes a public popularity score."""
+    who = {r.data.get("user_id") for r in db.scalars(select(Record).where(Record.collection == "follows"))
+           if r.data.get("target_kind") == "business" and r.data.get("target_id") == business_id}
+    open_accounts = {u.id for u in db.scalars(select(User).where(User.id.in_(who - {None})))
+                     if (u.account_status or "active") == "active"} if who else set()
+    return len(open_accounts) if len(open_accounts) >= MIN_PEOPLE else None
+
+
 @router.get("/owner/businesses")
 def my_businesses(user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
     return [{"id": b.id, "name": b.name} for b in (db.get(Business, i) for i in owned_business_ids(db, user)) if b]
@@ -41,8 +51,9 @@ def insights(business_id: str, user: User = Depends(require_signed_in), db: Sess
     if not (is_verified_owner(db, user, business_id) or is_admin(user)):
         raise HTTPException(403, "Only the verified owner can see this business's insights")
     rows = db.scalars(select(Activity).where(Activity.business_id == business_id)).all()
+    followers = _followers(db, business_id)
     if not rows:
-        return {"weeks": [], "totals": {}, "contacts": {}, "how_found": {}, "regions": {}, "searches": {}}
+        return {"weeks": [], "totals": {}, "contacts": {}, "how_found": {}, "regions": {}, "searches": {}, "followers": followers}
     end = max(datetime.fromisoformat(r.timestamp) for r in rows)
     start = end - timedelta(weeks=WEEKS)
     weekly = [{"views": 0, "contacts": 0} for _ in range(WEEKS)]
@@ -86,6 +97,7 @@ def insights(business_id: str, user: User = Depends(require_signed_in), db: Sess
         "how_found": _suppress(found, people["found"]),
         "regions": _suppress(regions, people["regions"]),
         "searches": _suppress(terms, term_people),
+        "followers": followers,
         "privacy": f"Counts only. Groups smaller than {MIN_PEOPLE} people are folded into 'Other'.",
     }
 

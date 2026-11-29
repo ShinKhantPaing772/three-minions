@@ -12,7 +12,9 @@ import { api } from "@/lib/api";
 type Ins = { period?: { from: string; to: string }; weeks: { views: number; contacts: number }[];
   totals: { views?: number; contact_clicks?: number; contact_rate?: number };
   contacts: Record<string, number>; how_found: Record<string, number>; regions: Record<string, number>;
-  searches: Record<string, number>; privacy?: string };
+  searches: Record<string, number>; privacy?: string;
+  /** People following the page, or null when fewer than 5. */
+  followers?: number | null };
 
 const NAMES: Record<string, string> = { call: "Calls", directions: "Directions", website: "Website visits", booking: "Bookings",
   search_engine: "Search engines", direct: "Typed the address", social: "Social media", ai_assistant: "AI assistants",
@@ -62,10 +64,15 @@ function Owner() {
       </div>
       {!ins ? <p className="meta">Loading insights…</p> : (
         <>
-          <dl className="grid gap-4 tabular-nums sm:grid-cols-3">
+          <dl className="grid gap-4 tabular-nums sm:grid-cols-2 lg:grid-cols-4">
             <div className="card"><dt className="eyebrow">Page views</dt><dd className="font-serif text-4xl text-ink"><CountUp value={ins.totals.views ?? 0} /></dd></div>
             <div className="card"><dt className="eyebrow">Calls, visits, bookings</dt><dd className="font-serif text-4xl text-ink"><CountUp value={ins.totals.contact_clicks ?? 0} /></dd></div>
             <div className="card"><dt className="eyebrow">Views that led to contact</dt><dd className="font-serif text-4xl text-ink"><CountUp value={Math.round((ins.totals.contact_rate ?? 0) * 100)} suffix="%" /></dd></div>
+            <div className="card">
+              <dt className="eyebrow">People following your page</dt>
+              <dd className="font-serif text-4xl text-ink">{ins.followers != null ? <CountUp value={ins.followers} /> : <span className="text-2xl text-muted">Fewer than 5</span>}</dd>
+              <dd className="meta mt-1">Only you see this. Who follows isn&apos;t shown.</dd>
+            </div>
           </dl>
           <section className="card space-y-4">
             <h2 className="section-title">Views per week</h2>
