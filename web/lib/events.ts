@@ -9,6 +9,8 @@ export type Ev = {
   /** Upcoming dates. A repeating event has several; `starts` is the next one. */
   dates?: { starts: string; ends?: string | null }[];
   venue: Venue; organizer: Ref;
+  /** On an event's own page: who's performing, where they have something public to show. */
+  performers?: { kind: string; id: string; name: string }[];
 };
 export type Change = { at: string; what: string; source: string; changed: string[]; earlier: Record<string, string | null> };
 /** What the API returns for a shared link to a hidden event: why it's gone, and nothing else. */

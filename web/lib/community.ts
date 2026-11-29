@@ -22,6 +22,7 @@ export function refHref(r: Ref): string | null {
   if (r.kind === "business") return `/businesses/${r.id}`;
   if (r.kind === "event") return `/events/${r.id}`;
   if (r.kind === "group") return `/groups#${r.id}`;
+  if (r.kind === "creator") return `/artists/${r.id}`;
   return null;
 }
 

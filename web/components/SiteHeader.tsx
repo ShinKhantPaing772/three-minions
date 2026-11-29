@@ -13,6 +13,7 @@ const NAV = [
   { href: "/events", label: "Events" },
   { href: "/news", label: "News" },
   { href: "/groups", label: "Groups" },
+  { href: "/artists", label: "Artists" },
   { href: "/board", label: "Board" },
   { href: "/notices", label: "Notices" },
   { href: "/insights", label: "What Fergie needs" },
