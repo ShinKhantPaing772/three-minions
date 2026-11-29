@@ -11,6 +11,7 @@ from app.db import get_db
 from app.models import BoardPost, Record, Reply, ReviewItem, User
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
+from app.services.text_search import SEARCH_MAX, plain, says_all
 from app.services.wordfilter import check_clean
 
 from app.routers.reactions import counts_for as reaction_counts
@@ -46,15 +47,26 @@ def _post_out(p: BoardPost, names: dict, admins: set[str] = frozenset()) -> dict
             "reaction_counts": d.get("reaction_counts") or {}}
 
 
+def _says(p: BoardPost, words: list[str]) -> bool:
+    """Whether every word is in the post's title or text. Who wrote it is deliberately left out, so a
+    search can't be used to gather everything one neighbour has posted."""
+    return says_all(words, p.data.get("title"), p.data.get("body"))
+
+
 @router.get("")
 def list_posts(kind: str | None = Query(None, max_length=32), neighbourhood: str | None = Query(None, max_length=64),
                limit_: int = Query(30, alias="limit", ge=1, le=100), offset: int = Query(0, ge=0),
+               search: str | None = Query(None, alias="q", max_length=SEARCH_MAX,
+                                          description="Words to find in a post's title or text"),
                db: Session = Depends(get_db)):
     q = select(BoardPost).where(BoardPost.status == "approved")
     if kind:
         q = q.where(BoardPost.kind == kind)
     rows = [p for p in db.scalars(q.order_by(BoardPost.created.desc(), BoardPost.id)).all()
             if not neighbourhood or p.data.get("neighbourhood") == neighbourhood]
+    # Searching narrows the board without reordering it.
+    if words := plain(search or "").split():
+        rows = [p for p in rows if _says(p, words)]
     # Newest on the board first, so waiting for review doesn't push a post down.
     rows.sort(key=_on_board_since, reverse=True)
     page = rows[offset:offset + limit_]
