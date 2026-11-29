@@ -37,7 +37,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
 - Ask Fergie: the search and the prompts are in [`api/app/services/assistant.py`](../api/app/services/assistant.py), the call to the model in [`llm.py`](../api/app/services/llm.py), and the panel in [`web/components/AskFergie.tsx`](../web/components/AskFergie.tsx).
-- Tests: [`api/tests/`](../api/tests). 353 tests cover fair decisions and appeals, sign-up protections, roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, local news and groups, open-now, server restarts and what Ask Fergie may show.
+- Tests: [`api/tests/`](../api/tests). 369 tests cover fair decisions and appeals, sign-up protections, roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, local news and groups, open-now, server restarts and what Ask Fergie may show.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
