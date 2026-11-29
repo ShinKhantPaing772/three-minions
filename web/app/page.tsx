@@ -57,6 +57,7 @@ export default async function Home() {
           </form>
           <p className="rise flex flex-wrap gap-x-5 gap-y-2 text-sm" style={{ "--index": 4 } as React.CSSProperties}>
             <Link href="/directory?open=1" className="link">See what&apos;s open now</Link>
+            <Link href="/day" className="link">Plan a day in town</Link>
             <Link href="/demo" className="link">Try the demo</Link>
           </p>
           {!!town?.nearby_places?.length && (
