@@ -35,7 +35,7 @@ export function SiteHeader() {
   // The handle under the row, as fractions of its track: how wide it is and where it starts. Null when everything fits.
   const [bar, setBar] = useState<{ size: number; at: number } | null>(null);
   const track = useRef<HTMLDivElement>(null);
-  // "My tickets" shows once this browser holds a ticket, signed in or not.
+  // "My tickets" shows to anyone signed in, and to a guest once this browser keeps one of their tickets.
   const [hasTickets, setHasTickets] = useState(false);
   useEffect(() => {
     const read = () => setHasTickets(keptTickets().length > 0);
@@ -47,7 +47,7 @@ export function SiteHeader() {
 
   const links = [
     ...NAV,
-    ...(hasTickets ? [{ href: "/tickets", label: "My tickets" }] : []),
+    ...(hasTickets || session ? [{ href: "/tickets", label: "My tickets" }] : []),
     ...(session?.user.is_admin ? [{ href: "/admin/queue", label: "Review queue" }] : []),
     ...(session?.user.owned_businesses.length ? [{ href: "/owner", label: "My business" }] : []),
     ...(session && !session.user.is_admin ? [{ href: "/requests", label: "My requests" }] : []),
