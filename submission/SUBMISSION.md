@@ -22,7 +22,7 @@ If judges can't reach it from this file, they can't judge it.
 
 ## What we built
 
-A front door to the internet for Fergie that works for someone who never signs up. Visitors search every local business, see who's open now and go straight to the business by phone, website, booking or map. Owners keep their own page true. Residents post to a reviewed community board. The town gets an "Empty Storefront" view of what people search for and can't find in Fergie.
+A front door to the internet for Fergie that works for someone who never signs up. Visitors search every local business, see who's open now and go straight to the business by phone, website, booking or map. Owners keep their own page true. Residents post to a reviewed community board. Local news and community groups each have a page that sends people on to the outlet's or group's own site. The town gets an "Empty Storefront" view of what people search for and can't find in Fergie.
 
 **Live URL:** https://fergie-psi.vercel.app
 
@@ -36,7 +36,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - API (FastAPI + SQLAlchemy): [`api/app/`](../api/app). Routers are in [`api/app/routers/`](../api/app/routers), and role checks are in [`api/app/core/security.py`](../api/app/core/security.py).
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
-- Tests: [`api/tests/`](../api/tests). 255 tests cover fair decisions and appeals, sign-up protections, roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, open-now and server restarts.
+- Tests: [`api/tests/`](../api/tests). 265 tests cover fair decisions and appeals, sign-up protections, roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, local news and groups, open-now and server restarts.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
@@ -135,7 +135,7 @@ We added one dataset: an open list of English profanities and slurs, for the fil
 
 **1. Useful without an account.** Visitors don't need to sign in to search, see open-now, call or book, read events and notices, see the Empty Storefront, share a post or report a mistake. You only need an account to post, reply, claim a business or react.
 
-**2. Don't stand in the way.** Contact buttons go straight to the business's own phone, website, booking page or map. We don't put a lead form, a middleman inbox or a "contact us through the portal" step in between. Events link to the organizer's own RSVP page.
+**2. Don't stand in the way.** Contact buttons go straight to the business's own phone, website, booking page or map. We don't put a lead form, a middleman inbox or a "contact us through the portal" step in between. Events link to the organizer's own RSVP page. `/news` shows a headline and a short summary and sends readers to the outlet's own site for the story. `/groups` links every group to its own site or page. Online groups, such as the town's Facebook group, come first, and we link to them rather than copy them.
 
 **3. Tell the truth about everyone.**
 - A verified owner can press **Still correct** to confirm their description, contact details, links and hours. The page shows who confirmed them and today's date, the values don't change, and the history records it. Admins and residents can't do this for them.
@@ -216,6 +216,7 @@ We added one dataset: an open list of English profanities and slurs, for the fil
 
 - **The Empty Storefront is one ranked list.** When at least two needs have an out-of-town share that can be published, visitors can also sort by it. With the seed data only one does, so the list is sorted by people searching. We say plainly that a search isn't a promise to buy.
 - **Notices are on a map, and only admins can change them.** `/notices` lists notices in effect now, then **Coming up** and **Recent** side by side, and shows every listed notice as a warning sign on the town map: red for high severity, orange for in effect, blue for coming up, grey for earlier. Each notice page has its own small map. Notices name a street, not a point, so the API places each sign at the middle of the businesses and places on that street (or, failing that, its neighbourhood). That position is worked out on each request from the seed's own coordinates; no location is typed into the data. Admins can post a notice or schedule one for later (`POST /api/v1/admin/notices`, with a "takes effect" time), and edit a notice's text, severity, street, neighbourhood, start, end and resolved time (`PATCH /api/v1/admin/notices/{id}`); everyone else gets 401 or 403. A scheduled notice is listed under Coming up but stays out of the site-wide banner until it starts. Each change is kept with the admin and the time, and only "last updated" is public. The seed has no future notices, so Coming up is empty until an admin schedules one. Admins can't delete a notice yet; they mark it resolved instead.
+- **Local news and community groups have their own pages** (`/news` and `/groups`, served by [`community.py`](../api/app/routers/community.py)). The seed's 32 stories from three outlets and its 15 groups were loaded but never shown. Stories are newest first, with the outlet, date, byline and a link to the full story on the outlet's site; businesses, events and groups a story mentions link to their pages here. Each group shows when and where it meets, whether anyone can join, its next event and a link to its own site. Its verification label (verified, pending or not verified) is shown as the town's list has it, with a note that this site can't verify a group yet and a warning to take care with personal details on unverified ones. Neither page shows who belongs to or runs a group, or any account: a byline is the reporter's display name, and it's left off if their account is closed. A test scans both responses for account IDs, visitor IDs and email addresses.
 - **Every event, notice and published gap has its own page** (`/events/{id}`, `/notices/{id}`, `/insights/{need}`), so each one can be shared. Event pages carry schema.org `Event` data, not yet run through a validator. Cancelled, postponed and past events show no RSVP or join button. A need below the privacy limit has no page. Residents see their own posts and their review status at `/board/mine`.
 
 - **FastAPI + Next.js, built ourselves rather than on a hosted backend.** Public pages render on the server, so link previews, search engines and AI assistants read real content. Role checks live in one place on the server (`security.py`), not in the browser.
@@ -243,6 +244,7 @@ We added one dataset: an open list of English profanities and slurs, for the fil
 - Approving a creator-work request records the decision only. The same is true of an old event request that has no event details; an admin can create the event from it. The review card says so.
 
 - Creator pages, deals and the merch store from the seed aren't built.
+- News and groups come only from the seed. Outlets can't add or correct a story, groups can't edit their listing or ask to be verified, and we don't count clicks out to outlets or groups.
 - No owner reminders when facts get old. Owners can press "Still correct", but nothing prompts them to.
 - Rate limiting is per process and in memory.
 - Search uses a small synonym list, not full-text ranking.
