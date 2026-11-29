@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { setSession } from "@/lib/api";
+import { keptTickets } from "@/lib/tickets";
 
 import { AskFergie } from "./AskFergie";
 import { Icon } from "./Icon";
@@ -35,9 +36,19 @@ export function SiteHeader() {
   // The handle under the row, as fractions of its track: how wide it is and where it starts. Null when everything fits.
   const [bar, setBar] = useState<{ size: number; at: number } | null>(null);
   const track = useRef<HTMLDivElement>(null);
+  // "My tickets" shows once this browser holds a ticket, signed in or not.
+  const [hasTickets, setHasTickets] = useState(false);
+  useEffect(() => {
+    const read = () => setHasTickets(keptTickets().length > 0);
+    read();
+    window.addEventListener("fergie-tickets", read);
+    window.addEventListener("storage", read);
+    return () => { window.removeEventListener("fergie-tickets", read); window.removeEventListener("storage", read); };
+  }, []);
 
   const links = [
     ...NAV,
+    ...(hasTickets ? [{ href: "/tickets", label: "My tickets" }] : []),
     ...(session?.user.is_admin ? [{ href: "/admin/queue", label: "Review queue" }] : []),
     ...(session?.user.owned_businesses.length ? [{ href: "/owner", label: "My business" }] : []),
     ...(session && !session.user.is_admin ? [{ href: "/requests", label: "My requests" }] : []),

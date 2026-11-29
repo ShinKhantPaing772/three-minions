@@ -76,6 +76,12 @@ def test_registration_needs_an_in_person_event_without_its_own_rsvp_link(client,
     assert r.status_code == 422 and words in r.text
 
 
+def test_a_residents_suggestion_cant_turn_registration_on(client):
+    r = client.post(f"{API}/event-suggestions", headers=token(client, "resident"),
+                    json={"event": form(title="Street party", registration=True)})
+    assert r.status_code == 422 and "organizer" in r.text
+
+
 def test_repeating_events_cant_take_registrations(client):
     admin = token(client, "admin")
     manage = client.get(f"{API}/events/evt_002/manage", headers=admin).json()  # a weekly market

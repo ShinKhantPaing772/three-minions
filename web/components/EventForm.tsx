@@ -8,7 +8,7 @@ import { FeaturePicker } from "./FeaturePicker";
 
 export const BLANK: Fields = { title: "", type: "class", description: "", starts: "", ends: "", attendance_mode: "in_person",
   location_text: "", online_url: "", organizer: { kind: "", id: "" }, is_free: true, tickets: [], age_range: "", rsvp_url: "", capacity: null,
-  features: [] };
+  features: [], registration: false, party_max: 4 };
 
 const MODES: [string, string][] = [["in_person", "In person"], ["online", "Online"], ["mixed", "In person and online"]];
 const orNull = (v: string | null) => v?.trim() || null;
@@ -31,7 +31,7 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
   onSubmit: (event: Fields) => Promise<void>;
 }) {
   const [f, setF] = useState<Fields>(() => {
-    const start = { ...initial, features: initial.features ?? [] };
+    const start = { ...initial, features: initial.features ?? [], registration: !!initial.registration, party_max: initial.party_max || 4 };
     return start.organizer.id || suggesting || !organizers.length ? start : { ...start, organizer: organizers[0] };
   });
   const [busy, setBusy] = useState(false);
@@ -40,6 +40,9 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setF((now) => ({ ...now, [key]: value }));
   const online = f.attendance_mode !== "in_person";
   const other = f.organizer.kind === "community";
+  // Registration on Fergie is for in-person events that don't repeat, and only an organizer turns it on.
+  const canRegister = !suggesting && !repeats && f.attendance_mode !== "online";
+  const registering = canRegister && f.registration;
 
   return (
     <form className="card space-y-5 sm:p-8" onSubmit={async (e) => {
@@ -53,7 +56,7 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
         const { kind, id, name } = f.organizer;
         await onSubmit({ ...f, organizer: kind === "community" ? { kind, id, name: name?.trim() } : { kind, id }, ends: orNull(f.ends),
           location_text: orNull(f.location_text), online_url: orNull(f.online_url), age_range: orNull(f.age_range),
-          rsvp_url: orNull(f.rsvp_url), tickets: f.is_free ? [] : f.tickets });
+          rsvp_url: registering ? null : orNull(f.rsvp_url), tickets: f.is_free ? [] : f.tickets, registration: registering });
       } catch (err) {
         setError(err instanceof Error ? err.message : "That didn't send. Check your connection and try again.");
       } finally {
@@ -143,7 +146,8 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
         <Field id="ev-ages" label="Ages (optional)">
           <input id="ev-ages" maxLength={20} placeholder="12+" className="field" value={f.age_range ?? ""} onChange={(e) => set("age_range", e.target.value)} />
         </Field>
-        <Field id="ev-capacity" label="Capacity (optional)">
+        <Field id="ev-capacity" label={registering ? "Spots (optional)" : "Capacity (optional)"}
+          hint={registering ? "How many people can come. Leave it empty for no limit." : undefined}>
           <input id="ev-capacity" type="number" min={1} max={100000} className="field" value={f.capacity ?? ""} onChange={(e) => set("capacity", e.target.value ? Math.floor(Number(e.target.value)) : null)} />
         </Field>
       </div>
@@ -151,9 +155,37 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
         hint="Food, access and other things people check before they go. Choose only what's true: the event page says the organizer listed these.">
         <FeaturePicker id="ev-features" options={features} value={f.features} onChange={(next) => set("features", next)} />
       </Field>
-      <Field id="ev-rsvp" label="RSVP link (optional)" hint="Your own sign-up page. Visitors go straight there.">
-        <input id="ev-rsvp" type="url" maxLength={500} placeholder="https://" className="field" value={f.rsvp_url ?? ""} onChange={(e) => set("rsvp_url", e.target.value)} />
-      </Field>
+
+      {!suggesting && (
+        <fieldset className="space-y-3">
+          <legend className="label">Registration</legend>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4 accent-ink" checked={registering} disabled={!canRegister}
+              onChange={(e) => set("registration", e.target.checked)} />
+            <span>
+              People register on Fergie to come
+              <span className="meta block">
+                {repeats ? "Repeating events can't take registrations yet."
+                  : f.attendance_mode === "online" ? "This is for events people come to in person."
+                  : "Each registration gets a ticket with a QR code, and you check people in at the door. You see how many registered, never a list of who."}
+              </span>
+            </span>
+          </label>
+          {registering && (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 [&>*]:min-w-0">
+              <Field id="ev-party" label="People per registration" hint="Someone registering can bring up to this many, themselves included.">
+                <input id="ev-party" type="number" required min={1} max={10} className="field" value={Number.isNaN(f.party_max) ? "" : f.party_max}
+                  onChange={(e) => set("party_max", e.target.valueAsNumber)} />
+              </Field>
+            </div>
+          )}
+        </fieldset>
+      )}
+      {!registering && (
+        <Field id="ev-rsvp" label="RSVP link (optional)" hint="Your own sign-up page. Visitors go straight there.">
+          <input id="ev-rsvp" type="url" maxLength={500} placeholder="https://" className="field" value={f.rsvp_url ?? ""} onChange={(e) => set("rsvp_url", e.target.value)} />
+        </Field>
+      )}
 
       {error && <p role="alert" className="rounded-md bg-red-wash px-3 py-2 text-sm text-red-ink">{error}</p>}
       <button disabled={busy} className="btn btn-primary">{busy ? "Sending…" : submitLabel}</button>

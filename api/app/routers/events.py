@@ -455,6 +455,8 @@ def suggest_event(body: SuggestionIn, request: Request,
     ev.check_organizer(db, fields["organizer"])
     if fields["organizer"]["kind"] == "town":
         raise HTTPException(422, "Only the town can add its own events. Choose Someone else and say who it is.")
+    if fields["registration"]:
+        raise HTTPException(422, ev.SUGGESTION_REGISTRATION)
     if datetime.fromisoformat(fields["ends"] or fields["starts"]) < now_in_town():
         raise HTTPException(422, "That time has already passed")
     waiting = [i for i in ev.pending_items(db) if i.submitted_by == user.id and i.data["action"] == "create"]
@@ -527,6 +529,8 @@ def change_my_request(item_id: str, body: RequestEdit, request: Request,
         if d.get("suggested"):
             if fields["organizer"]["kind"] == "town":
                 raise HTTPException(422, "Only the town can add its own events. Choose Someone else and say who it is.")
+            if fields["registration"]:
+                raise HTTPException(422, ev.SUGGESTION_REGISTRATION)
         elif not ev.can_manage(db, user, fields["organizer"]):
             raise HTTPException(403, "You can only add events for a business you own or a group you organize")
         if datetime.fromisoformat(fields["ends"] or fields["starts"]) < now_in_town():

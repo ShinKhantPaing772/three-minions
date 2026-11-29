@@ -33,6 +33,8 @@ EDITABLE = ("title", "type", "description", "starts", "ends", "location_text", "
 # Registration on Fergie (app/services/registrations.py): how many people one sign-up can bring.
 DEFAULT_PARTY = 4
 MAX_PARTY = 10
+# A suggestion comes from someone who doesn't run the event, so it can't collect registrations for it.
+SUGGESTION_REGISTRATION = "Only the event's organizer can turn on registration, so leave it off in a suggestion"
 # What an event offers, so anyone can tell before they go whether it works for them. A fixed list,
 # not free text: every event describes itself the same way, whoever runs it and whether or not they pay.
 # The organizer says these are true; the page says so too.

@@ -190,7 +190,8 @@ def ticket_out(db: Session, record: Record, with_token: bool = False) -> dict:
     e = db.get(Record, ("events", d["event_id"]))
     open_door = e is not None and door_closed(e.data) is None
     out = {"code": record.id, "shown_code": shown(record.id), "scan": scan_value(record.id), "status": d["status"],
-           "name": d["name"], "party": d["party"], "created": d.get("created"), "checked_in": d.get("checked_in"),
+           "name": d["name"], "party": d["party"], "created": ev.stored_time(d.get("created")),
+           "checked_in": ev.stored_time(d.get("checked_in")),
            "event": event_summary(db, e.data) if e else None,
            "google_wallet": wallet.ready() and d["status"] == "active" and open_door}
     return out | {"token": token(record)} if with_token else out
@@ -246,7 +247,7 @@ def door_view(record: Record) -> dict:
     """What the door sees for a scanned ticket: the name on it, and how many it's for."""
     d = record.data
     return {"code": record.id, "shown_code": shown(record.id), "name": d["name"], "party": d["party"],
-            "status": d["status"], "checked_in": d.get("checked_in")}
+            "status": d["status"], "checked_in": ev.stored_time(d.get("checked_in"))}
 
 
 def counts(db: Session, e: dict) -> dict:

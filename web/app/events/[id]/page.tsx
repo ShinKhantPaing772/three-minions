@@ -6,6 +6,7 @@ import { BackLink } from "@/components/BackLink";
 import { EventComments } from "@/components/EventComments";
 import { EventFacts, EventOffers } from "@/components/EventFacts";
 import { EventManage } from "@/components/EventManage";
+import { EventRegister } from "@/components/EventRegister";
 import { EventRsvp } from "@/components/EventRsvp";
 import { ReportEvent } from "@/components/ReportEvent";
 import { Icon } from "@/components/Icon";
@@ -122,7 +123,10 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         </div>
       )}
 
-      <EventRsvp id={e.id} counts={e.rsvps ?? { going: 0, interested: 0 }} open={!off} ended={ended} organizerRsvp={!!e.rsvp_url} />
+      {e.registration_status && <EventRegister key={`register-${e.id}`} id={e.id} status={e.registration_status} isFree={!!e.is_free} />}
+
+      <EventRsvp id={e.id} counts={e.rsvps ?? { going: 0, interested: 0 }} open={!off} ended={ended} organizerRsvp={!!e.rsvp_url}
+        registration={!!e.registration_status} />
 
       {e.description && (
         <section className="space-y-2">
@@ -136,7 +140,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           {!!e.previous_starts?.length && <Row label="Was">{e.previous_starts.map(when).join(", then ")}</Row>}
           {series && <Row label="Repeats">{series.rule}{series.skips && <span className="meta block">{series.skips}</span>}</Row>}
           {e.age_range && <Row label="Ages">{e.age_range}</Row>}
-          {!!e.capacity && <Row label="Capacity">{e.capacity.toLocaleString("en-CA")}</Row>}
+          {!!e.capacity && <Row label={e.registration ? "Spots" : "Capacity"}>{e.capacity.toLocaleString("en-CA")}</Row>}
         </dl>
       ) : null}
 
@@ -145,7 +149,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
       <ReportEvent key={`report-${e.id}`} id={e.id} />
 
-      <EventManage id={e.id} organizer={e.organizer} status={e.event_status} repeats={!!e.recurrence} />
+      <EventManage id={e.id} organizer={e.organizer} status={e.event_status} repeats={!!e.recurrence} registration={!!e.registration} />
 
       {e.history?.some((h) => h.what === "created" && h.source === "resident") && (
         <p className="meta">This listing came from a resident&apos;s suggestion, and an admin checked it before publishing.</p>
