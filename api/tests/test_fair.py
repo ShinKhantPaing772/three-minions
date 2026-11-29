@@ -1,4 +1,6 @@
+import json
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -10,6 +12,10 @@ from app.services.hours import now_in_town
 from tests.conftest import token
 
 API = "/api/v1"
+SEED_QUEUE = Path(__file__).resolve().parents[2] / "data" / "seed" / "review_queue.json"
+# The sample cases the demo admin is shown deciding. Named from the seed's own list, because an ID made
+# while the tests run is random and can start the same way, such as rq_04a9f3c1.
+WALKTHROUGH = {i["id"] for i in json.loads(SEED_QUEUE.read_text(encoding="utf-8")) if i["id"].startswith(("rq_00", "rq_04"))}
 
 
 @pytest.fixture(autouse=True)
@@ -118,7 +124,8 @@ def test_an_admin_cannot_decide_what_they_sent_or_wrote_or_what_is_theirs(client
 
 def test_the_demo_admin_is_free_to_decide_the_walkthrough_items(client):
     admin = who(client)["admin"]
-    assert not [i["id"] for i in pending(client, admin) if i["conflict"] and i["id"].startswith(("rq_00", "rq_04"))]
+    assert WALKTHROUGH
+    assert not [i["id"] for i in pending(client, admin) if i["conflict"] and i["id"] in WALKTHROUGH]
 
 
 # ---- Telling the author, and one appeal ----------------------------------
