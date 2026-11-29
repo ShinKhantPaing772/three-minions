@@ -74,6 +74,13 @@
     background: var(--kind-wash, var(--color-bone)); color: var(--kind-ink, var(--color-muted));
     font-size: 0.75rem; font-weight: 600; line-height: 1.5; letter-spacing: 0.04em; text-transform: uppercase; }
   .card.kind-card, .card.kind-card:hover, .card.kind-card:focus-within { border-left: 6px solid var(--kind-ink, var(--color-edge)); }
+  /* Whether a business is open, using the same tag and card edge. "Open now" is filled in solid, as it's
+     the one people look for. These follow .kind-tag, so they can change its colours. */
+  .hours-open { --kind-wash: var(--color-green-wash); --kind-ink: var(--color-green-ink); }
+  .hours-unlisted { --kind-wash: var(--color-yellow-wash); --kind-ink: var(--color-yellow-ink); }
+  .hours-closed { --kind-wash: var(--color-slate-wash); --kind-ink: var(--color-slate-ink); }
+  .hours-gone { --kind-wash: var(--color-red-wash); --kind-ink: var(--color-red-ink); }
+  .hours-open.hours-tag { background: var(--color-green-ink); border-color: var(--color-green-ink); color: #fff; }
   /* On a filter, the type's drawing wears its colour, so the row doubles as a key. */
   .kind-filter .kind-icon { color: var(--kind-ink); }
   .kind-filter.chip-on, .kind-filter.chip-on:hover { background: var(--kind-wash); border-color: var(--kind-ink); color: var(--kind-ink); font-weight: 600; }
