@@ -31,12 +31,17 @@ def _names(db: Session) -> dict:
     places = town.data.get("places", []) if town else []
     names |= {("street", "place", p["id"]): (p.get("address") or {}).get("street") for p in places}
     names |= {("street", "business", b.id): (b.data.get("address") or {}).get("street") for b in db.scalars(select(Business))}
+    # Step-free access, only where it's recorded: the town's places say "accessible", businesses "wheelchair".
+    names |= {("access", "place", p["id"]): p.get("accessible") for p in places if p.get("accessible")}
+    names |= {("access", "business", b.id): (b.data.get("attributes") or {}).get("wheelchair")
+              for b in db.scalars(select(Business)) if (b.data.get("attributes") or {}).get("wheelchair") in ("yes", "limited", "no")}
     return names
 
 
 def _venue(names: dict, ref: dict | None) -> dict | None:
     out = _ref(names, ref)
-    return out and {**out, "street": names.get(("street", out.get("kind"), out.get("id")))}
+    return out and {**out, "street": names.get(("street", out.get("kind"), out.get("id"))),
+                    "step_free": names.get(("access", out.get("kind"), out.get("id")))}
 
 
 def _ref(names: dict, ref: dict | None) -> dict | None:
