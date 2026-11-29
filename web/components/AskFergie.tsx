@@ -177,6 +177,7 @@ function Intro({ onPick }: { onPick: (q: string) => void }) {
         {EXAMPLES.map((q) => <li key={q}><button type="button" onClick={() => onPick(q)} className="chip text-left">{q}</button></li>)}
       </ul>
       <p className="meta">I never rank businesses. Matches come in the same shuffled order as the directory, and nobody can pay to be first.</p>
+      <p className="text-sm">Rather use your own AI app? <Link href="/ai" className="link">Ask your AI about Fergie</Link></p>
     </div>
   );
 }
