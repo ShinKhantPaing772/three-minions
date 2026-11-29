@@ -5,7 +5,7 @@ export type Business = {
   hours?: Record<string, string[][]> | null; hours_note?: string | null; price_level?: string | null;
   tags?: string[]; payment?: string[]; attributes?: Record<string, unknown>;
   owner_content?: { text?: string; edited?: string } | null; deals?: Deal[];
-  claim_status: string; open_now: boolean | null; schema_type?: string; last_updated?: string;
+  claim_status: string; open_now: boolean | null; hours_group?: "open" | "unlisted" | "closed" | "gone"; schema_type?: string; last_updated?: string;
   today: { day: string; ranges: string[][]; note?: string | null; in_season: boolean };
   sources?: { fields: string[]; source: string; as_of: string }[];
   /** A note about the listing itself, like a seasonal move or an honour box. */
