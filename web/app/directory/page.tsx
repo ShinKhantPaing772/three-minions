@@ -107,14 +107,15 @@ export default async function Directory({ searchParams }: { searchParams: Promis
       {!sp.page && <Track event="search" query={sp.q} results={res.total} />}
       <form className="flex max-w-xl gap-2">
         {/* The key resets the field when the address changes, for example after "browse everything". */}
-        <SearchBox key={sp.q ?? ""} defaultValue={sp.q} placeholder="What are you looking for?" />
+        <SearchBox key={sp.q ?? ""} defaultValue={sp.q} placeholder="Search businesses" />
         {sp.category && <input type="hidden" name="category" value={sp.category} />}
         {chosen.length > 0 && <input type="hidden" name="amenity" value={chosen.join(",")} />}
         {onMap && <input type="hidden" name="view" value="map" />}
         <input type="hidden" name="seed" value={seed} />
         <button className="btn btn-primary"><Icon name="search" />Search</button>
       </form>
-      <div className="flex flex-wrap gap-2">
+      {/* On a phone the filters are one row that scrolls sideways, so the first businesses show without scrolling down. */}
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
         <Link href={link({ open: sp.open ? undefined : "1" })} aria-current={sp.open ? "true" : undefined}
           className={sp.open ? "chip border-green-ink bg-green-wash font-medium text-green-ink hover:bg-green-wash" : "chip"}>
           <span className={`size-1.5 rounded-full ${sp.open ? "bg-green-ink" : "bg-edge"}`} />Open now
