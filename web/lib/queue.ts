@@ -52,6 +52,10 @@ export const SECTIONS: Section[] = [
     check: ["Compare the current value with the suggested one.",
       "See where the current value came from, and how old it is.",
       "If you can't confirm it from the business's website or phone, don't apply it."] },
+  { slug: "shoutouts", kind: "shoutout", name: "Shoutouts", decide: "Whether a resident's recommendation shows on a business's page.",
+    check: ["Look for private details, such as a staff member's full name.",
+      "Check the writer isn't part of the business; the comparison facts say.",
+      "Praise you wouldn't give yourself is still fine. Reject only for a reason on the list."] },
   { slug: "board-posts", kind: "board_post", name: "Board posts", decide: "Whether a new post appears on the community board.",
     check: ["Look for private details about other people.", "Open any link only if you recognize the address.",
       "If you reject it, say why. The author sees your reason."] },
@@ -97,6 +101,9 @@ export function askFor(it: Item): Ask {
     case "appeal": return { tag: "Appeal", question: "Should this removed reply come back?",
       approve: { label: "Restore reply", effect: "It shows again on the page." },
       reject: { label: "Keep it removed", effect: "It stays removed. The author can't appeal again." } };
+    case "shoutout": return { tag: "Shoutout", question: `Show this shoutout on ${business}?`,
+      approve: { label: "Publish", effect: "It shows on the business's page with the writer's display name." },
+      reject: { label: "Reject", effect: "It stays off the page. The writer sees your reason." } };
     case "board_post": return { tag: "Board post", question: it.title ? `Publish “${it.title}”?` : "Publish this post?",
       approve: { label: "Publish", effect: "Everyone can see it on the board." },
       reject: { label: "Reject", effect: "It stays off the board. The author sees your reason." } };

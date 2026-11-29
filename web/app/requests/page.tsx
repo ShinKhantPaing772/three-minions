@@ -18,7 +18,7 @@ const EVENT_DONE: Record<string, [string, string]> = { create: ["Published", "No
   cancel: ["Cancellation confirmed", "Turned down: event restored"], postpone: ["Postponement confirmed", "Turned down: event restored"],
   remove: ["Removal confirmed", "Turned down: event restored"], request: ["Published", "Turned down"] };
 
-const KINDS: Record<string, string> = { new_business: "New business", claim: "Business claim", edit: "Suggested edit", correction_flag: "Reported mistake",
+const KINDS: Record<string, string> = { shoutout: "Shoutout", new_business: "New business", claim: "Business claim", edit: "Suggested edit", correction_flag: "Reported mistake",
   removal_request: "Removal request", reported_reply: "Reported reply", event: "Event request", creator_work: "Creator work" };
 
 function outcome(r: Req): [string, string] {
@@ -31,7 +31,7 @@ function outcome(r: Req): [string, string] {
   if (r.status === "approved" && r.event_id && !r.action) {
     return [r.kind === "removal_request" ? "Event removed" : "Fixed", "tag-green"];
   }
-  const approved: Record<string, string> = { new_business: "Listed: you're its owner", claim: "Approved: you're verified", edit: "Applied", removal_request: "Marked closed",
+  const approved: Record<string, string> = { shoutout: "Published", new_business: "Listed: you're its owner", claim: "Approved: you're verified", edit: "Applied", removal_request: "Marked closed",
     correction_flag: "Accepted", event: "Approved, not published", creator_work: "Approved, not published" };
   return [approved[r.kind] ?? "Approved", "tag-green"];
 }

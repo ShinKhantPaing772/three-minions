@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import admin, auth, board, businesses, claims, community, decisions, events, insights, owner, town
+from app.routers import admin, auth, board, businesses, claims, community, decisions, events, insights, owner, shoutouts, town
 
 app = FastAPI(title="Fergie Portal API", version="0.1.0")
 
@@ -14,7 +14,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for r in (admin, auth, board, businesses, claims, community, decisions, events, insights, owner, town):
+for r in (admin, auth, board, businesses, claims, community, decisions, events, insights, owner, shoutouts, town):
     app.include_router(r.router, prefix="/api/v1")
 
 

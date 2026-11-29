@@ -10,6 +10,7 @@ from app.db import get_db
 from app.models import BoardPost, Business, BusinessRole, Record, Reply, ReviewItem, User
 from app.services import events as event_rules
 from app.services import appeals, fair, new_business, review_context
+from app.routers import shoutouts as shoutout_rules
 from app.services.facts import apply_changes
 from app.services.hours import now_in_town
 
@@ -49,6 +50,8 @@ def _item_out(db: Session, it: ReviewItem) -> dict:
         out["urgent"] = "personal_info" in (d.get("reasons") or {})
     elif it.kind == "creator_work":
         out["context"] = review_context.creator_context(db, it)
+    elif it.kind == "new_business":
+        out["context"] = review_context.new_business_context(db, it)
     elif it.kind in EVENT_REPORTS and d.get("event_id"):
         out["context"] = review_context.event_report_context(db.get(Record, ("events", d["event_id"])))
     elif it.kind != "event" and it.business_id and (about := db.get(Business, it.business_id)):
@@ -124,6 +127,31 @@ def _decided_posts(db: Session) -> list[dict]:
     return items
 
 
+def _shoutout_item(db: Session, r: Record) -> dict:
+    d = r.data
+    b = db.get(Business, d.get("business_id"))
+    return {"id": f"shoutout:{r.id}", "kind": "shoutout", "status": d.get("status"), "submitted": d.get("created"),
+            "submitted_by": d.get("author_user_id"), "details": d.get("text"), "business_id": d.get("business_id"),
+            "business_name": b.name if b else None,
+            "context": review_context.shoutout_context(db, d) if d.get("status") == "pending" else None}
+
+
+def _decided_shoutouts(db: Session) -> list[dict]:
+    """Shoutouts decided on this site. One turned down was never public, so its words aren't repeated."""
+    items = []
+    for r in shoutout_rules.all_shoutouts(db):
+        d = r.data
+        if not d.get("reviewed_by"):
+            continue
+        reviewer = db.get(User, d["reviewed_by"])
+        item = _shoutout_item(db, r) | {"decided": d.get("decided"), "decided_by": reviewer.display_name if reviewer else None,
+                                        "decision_reason": d.get("decision_reason")}
+        if d.get("status") == "rejected":
+            item |= {"details": None, "withheld": "turned_down"}
+        items.append(item)
+    return items
+
+
 def _decided_listing_events(db: Session) -> list[dict]:
     """Events that came with the listing and were decided here."""
     items = []
@@ -181,6 +209,9 @@ def _case(db: Session, item_id: str) -> dict:
     if item_id.startswith("event:"):
         r = db.get(Record, ("events", item_id[6:]))
         return {"data": {"organizer": r.data.get("organizer")} if r else {}}
+    if item_id.startswith("shoutout:"):
+        r = db.get(Record, ("shoutouts", item_id[9:]))
+        return {"submitted_by": r.data.get("author_user_id"), "business_id": r.data.get("business_id"), "data": {}} if r else {"data": {}}
     if item_id.startswith("appeal:"):
         it = db.get(ReviewItem, item_id[7:])
         reply = db.get(Reply, it.data.get("reply_id")) if it else None
@@ -192,7 +223,8 @@ def _case(db: Session, item_id: str) -> dict:
 
 def _action(db: Session, item_id: str) -> tuple[str | None, str | None]:
     """The case's kind, and for an event change, what it asks for."""
-    for prefix, kind, action in (("post:", "board_post", None), ("event:", "event", "publish"), ("appeal:", "appeal", None)):
+    for prefix, kind, action in (("post:", "board_post", None), ("event:", "event", "publish"), ("appeal:", "appeal", None),
+                                 ("shoutout:", "shoutout", None)):
         if item_id.startswith(prefix):
             return kind, action
     it = db.get(ReviewItem, item_id)
@@ -230,6 +262,10 @@ def queue(status: str = Query("pending", max_length=16), kind: str | None = Quer
                           "submitted_by": p.author_user_id, "details": p.data.get("body"),
                           "title": p.data.get("title"), "hold_reason": p.data.get("hold_reason"),
                           "context": {"facts": review_context.post_context(db, p)}})
+    if kind in (None, "shoutout") and status == "pending":
+        for r in shoutout_rules.all_shoutouts(db):
+            if r.data.get("status") == "pending":
+                items.append(_shoutout_item(db, r))
     if kind in (None, "event") and status == "pending":
         # Events that arrived already waiting, as two in the seed did.
         for r in db.scalars(select(Record).where(Record.collection == "events")).all():
@@ -260,6 +296,8 @@ def queue(status: str = Query("pending", max_length=16), kind: str | None = Quer
             items += _decided_posts(db)
         if kind in (None, "event"):
             items += _decided_listing_events(db)
+        if kind in (None, "shoutout"):
+            items += _decided_shoutouts(db)
     names = {u.id: u.display_name for u in db.scalars(select(User).where(
         User.id.in_({i["submitted_by"] for i in items if i.get("submitted_by")}))).all()}
     for i in items:
@@ -312,6 +350,17 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
             p.data = {**p.data, "published": now_in_town().strftime("%Y-%m-%dT%H:%M:%S")}
         db.commit()
         return {"id": item_id, "status": p.status}
+
+    if item_id.startswith("shoutout:"):
+        r = db.get(Record, ("shoutouts", item_id[9:]))
+        if r is None or r.data.get("status") != "pending":
+            raise HTTPException(404, "No pending shoutout with that id")
+        state = "approved" if approve else "rejected"
+        r.data = {**r.data, "status": state, "reviewed_by": admin.id, "decided": now_in_town().strftime("%Y-%m-%d"),
+                  "decision_reason": None if approve else reason}
+        flag_modified(r, "data")
+        db.commit()
+        return {"id": item_id, "status": state}
 
     if item_id.startswith("event:"):
         r = db.get(Record, ("events", item_id[6:]))

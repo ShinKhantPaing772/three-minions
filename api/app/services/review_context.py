@@ -55,6 +55,31 @@ def _owns(db: Session, user_id: str | None, business_id: str | None = None) -> l
     return [b.name for b in found if b and b.claim_status == "verified"]
 
 
+def shoutout_context(db: Session, shoutout: dict) -> dict:
+    """Whether the writer has a stake in the business, and how many shoutouts it and they already have."""
+    business = db.get(Business, shoutout.get("business_id"))
+    author = shoutout.get("author_user_id")
+    rows = [r.data for r in db.scalars(select(Record).where(Record.collection == "shoutouts")).all()]
+    part_of = db.scalar(select(BusinessRole).where(BusinessRole.user_id == author,
+                                                   BusinessRole.business_id == shoutout.get("business_id"))) is not None
+    return {"facts": [
+        fact("For", business.name if business else "A business that's no longer listed"),
+        fact("Shoutouts it already shows", sum(1 for r in rows if r.get("business_id") == shoutout.get("business_id") and r.get("status") == "approved")),
+        fact("Writer is part of this business", "Yes" if part_of else "No"),
+        fact("Other shoutouts by this writer", sum(1 for r in rows if r.get("author_user_id") == author) - 1),
+    ]}
+
+
+def new_business_context(db: Session, item: ReviewItem) -> dict:
+    """What the sender already runs, and listings on the same street, to spot a duplicate."""
+    p = item.data.get("proposed") or {}
+    street = (p.get("street") or "").lower()
+    same_street = [b.name for b in db.scalars(select(Business)).all()
+                   if street and ((b.data.get("address") or {}).get("street") or "").lower() == street]
+    return {"facts": [fact("Already listed at this address", ", ".join(same_street) or "Nothing"),
+                      fact("This person already owns", ", ".join(_owns(db, item.submitted_by)) or "No verified business")]}
+
+
 def _contact(business: Business) -> list[dict]:
     d = business.data
     address = d.get("address") or {}
