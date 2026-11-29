@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Newsreader } from "next/font/google";
 
+import { AskFergie } from "@/components/AskFergie";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { NoticeBanner } from "@/components/NoticeBanner";
 import { Reveal } from "@/components/Reveal";
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             other: limit a form or a long run of text inside a page, not the page itself. */}
         <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 sm:py-16">{children}</main>
         <SiteFooter />
+        <AskFergie />
         <ConsentBanner />
         <Reveal />
       </body>

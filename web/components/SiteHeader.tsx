@@ -7,7 +7,6 @@ import { createPortal } from "react-dom";
 
 import { setSession } from "@/lib/api";
 
-import { AskFergie } from "./AskFergie";
 import { Icon } from "./Icon";
 import { useSession } from "./useSession";
 
@@ -115,8 +114,7 @@ export function SiteHeader() {
             </button>
             <Link href="/" className="font-serif text-2xl tracking-tight text-ink">Fergie</Link>
           </div>
-          <div className="flex min-w-0 items-center gap-3 text-sm sm:gap-4">
-            <AskFergie />
+          <div className="flex min-w-0 items-center gap-4 text-sm">
             {session ? (
               <>
                 <span className="hidden truncate text-muted sm:inline">{session.user.display_name}</span>

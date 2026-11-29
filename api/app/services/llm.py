@@ -42,7 +42,8 @@ def complete_json(system: str, user: str, timeout: float = 15.0, attempts: int =
             r.raise_for_status()
             return parse_json(r.json()["choices"][0]["message"]["content"] or "")
         except httpx.TimeoutException as e:
-            raise ModelUnavailable("No answer in time") from e
+            # ConnectTimeout means Spur couldn't be reached; ReadTimeout means it was reached but didn't answer.
+            raise ModelUnavailable(f"No answer in time ({type(e).__name__})") from e
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as e:
             raise ModelUnavailable(f"{type(e).__name__}: {e}") from e
     raise ModelUnavailable("No answer")
