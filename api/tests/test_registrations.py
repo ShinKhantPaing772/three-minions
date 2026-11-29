@@ -205,6 +205,8 @@ def test_ticket_responses_carry_no_account_ids_or_secrets_of_others(client):
     t = sign_up(client, event_id, headers=h["resident"]).json()
     for text in (json.dumps(t), client.get(f"{API}/tickets/{t['token']}").text, client.get(f"{API}/my-tickets", headers=h["resident"]).text):
         assert "u_demo_resident" not in text and "user_id" not in text
+    # A ticket says whether it belongs to an account, so the website keeps only guests' tickets in the browser.
+    assert t["account"] is True and sign_up(client, event_id).json()["account"] is False
     assert "secret" not in client.get(f"{API}/tickets/{t['token']}").json()
 
 

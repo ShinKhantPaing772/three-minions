@@ -193,7 +193,10 @@ def ticket_out(db: Session, record: Record, with_token: bool = False) -> dict:
            "name": d["name"], "party": d["party"], "created": ev.stored_time(d.get("created")),
            "checked_in": ev.stored_time(d.get("checked_in")),
            "event": event_summary(db, e.data) if e else None,
-           "google_wallet": wallet.ready() and d["status"] == "active" and open_door}
+           "google_wallet": wallet.ready() and d["status"] == "active" and open_door,
+           # Whether it was made while signed in, never by whom. The website keeps only tickets
+           # made without an account in the browser; the rest come from the account at sign-in.
+           "account": bool(d.get("user_id"))}
     return out | {"token": token(record)} if with_token else out
 
 
