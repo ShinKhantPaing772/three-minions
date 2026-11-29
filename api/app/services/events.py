@@ -29,7 +29,10 @@ TYPES = ("class", "festival", "fundraiser", "kids", "market", "meeting", "music"
 LOCAL_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d")
 # What an editor can change. Everything else on a record stays as it is.
 EDITABLE = ("title", "type", "description", "starts", "ends", "location_text", "attendance_mode", "online_url",
-            "organizer", "is_free", "tickets", "age_range", "rsvp_url", "capacity", "features")
+            "organizer", "is_free", "tickets", "age_range", "rsvp_url", "capacity", "features", "registration", "party_max")
+# Registration on Fergie (app/services/registrations.py): how many people one sign-up can bring.
+DEFAULT_PARTY = 4
+MAX_PARTY = 10
 # What an event offers, so anyone can tell before they go whether it works for them. A fixed list,
 # not free text: every event describes itself the same way, whoever runs it and whether or not they pay.
 # The organizer says these are true; the page says so too.
@@ -140,6 +143,9 @@ class EventIn(BaseModel):
     rsvp_url: str | None = Field(None, max_length=500)
     capacity: int | None = Field(None, ge=1, le=100_000)
     features: list[str] = Field(default_factory=list, max_length=len(FEATURES))
+    # People register on Fergie and get a ticket to show at the door. Capacity is then the number of spots.
+    registration: bool = False
+    party_max: int = Field(DEFAULT_PARTY, ge=1, le=MAX_PARTY)
 
     @field_validator("features")
     @classmethod
@@ -178,6 +184,10 @@ class EventIn(BaseModel):
             raise ValueError("Say where it happens")
         if self.attendance_mode != "in_person" and not self.online_url:
             raise ValueError("An online event needs a link to join")
+        if self.registration and self.rsvp_url:
+            raise ValueError("Choose one way to sign up: registration on Fergie or your own RSVP link")
+        if self.registration and self.attendance_mode == "online":
+            raise ValueError("Registration on Fergie is for events people come to in person")
         if self.is_free:
             self.tickets = []
         return self
@@ -217,7 +227,9 @@ def as_form(e: dict) -> dict:
             "starts": local_time(e.get("starts")), "ends": local_time(e.get("ends")),
             "attendance_mode": e.get("attendance_mode") or "in_person", "is_free": bool(e.get("is_free")),
             "tickets": [{"name": t["name"], "price": t["price"]} for t in e.get("tickets") or []],
-            "features": [f for f in FEATURES if f in (e.get("features") or [])]}
+            "features": [f for f in FEATURES if f in (e.get("features") or [])],
+            # Most events predate registration, so a missing setting reads as off, not as a change.
+            "registration": bool(e.get("registration")), "party_max": e.get("party_max") or DEFAULT_PARTY}
 
 
 def check_organizer(db: Session, organizer: dict) -> None:
@@ -260,6 +272,8 @@ def differences(e: dict, fields: dict, place: str | None = None) -> dict:
 def check_series(e: dict, changes: dict) -> None:
     if e.get("recurrence") and ({"starts", "ends"} & set(changes)):
         raise HTTPException(422, "This event repeats, so its dates can't be changed here yet")
+    if e.get("recurrence") and changes.get("registration"):
+        raise HTTPException(422, "This event repeats, so it can't take registrations on Fergie yet")
 
 
 # ---- Changing ------------------------------------------------------------
