@@ -16,7 +16,15 @@ import { TownMap } from "@/components/TownMap";
 import type { MapPlace } from "@/lib/geo";
 import { pageMeta } from "@/lib/site";
 
-export const metadata: Metadata = pageMeta({ title: "Directory", description: "Every business in Fergie: search, browse, see who's open.", path: "/directory" });
+const META = pageMeta({ title: "Directory", description: "Every business in Fergie: search, browse, see who's open.", path: "/directory" });
+
+// Each filter and order makes a new address, and a fresh visit gets a new random order, so a crawler following the
+// filter links never runs out of pages, and each one costs the API a full search. Only the plain directory is for
+// search engines; every business is still reached from it and from the sitemap.
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Search> }): Promise<Metadata> {
+  const sp = await searchParams;
+  return Object.keys(sp).length ? { ...META, robots: { index: false, follow: true } } : META;
+}
 
 type Search = { q?: string; category?: string; open?: string; amenity?: string; view?: string; focus?: string; page?: string; seed?: string };
 const PER_PAGE = 12;
@@ -116,12 +124,12 @@ export default async function Directory({ searchParams }: { searchParams: Promis
       </form>
       {/* On a phone the filters are one row that scrolls sideways, so the first businesses show without scrolling down. */}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
-        <Link href={link({ open: sp.open ? undefined : "1" })} aria-current={sp.open ? "true" : undefined}
+        <Link rel="nofollow" href={link({ open: sp.open ? undefined : "1" })} aria-current={sp.open ? "true" : undefined}
           className={sp.open ? "chip border-green-ink bg-green-wash font-medium text-green-ink hover:bg-green-wash" : "chip"}>
           <span className={`size-1.5 rounded-full ${sp.open ? "bg-green-ink" : "bg-edge"}`} />Open now
         </Link>
         {cats.map((c) => (
-          <Link key={c.id} href={link({ category: sp.category === c.id ? undefined : c.id })}
+          <Link key={c.id} rel="nofollow" href={link({ category: sp.category === c.id ? undefined : c.id })}
             aria-current={sp.category === c.id ? "true" : undefined}
             className={`chip ${sp.category === c.id ? "chip-on" : ""}`}>
             {c.name} <span className="opacity-60">{c.count}</span>
@@ -146,7 +154,7 @@ export default async function Directory({ searchParams }: { searchParams: Promis
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted">{group}</p>
                 <div className="flex flex-wrap gap-2">
                   {options.map(([k, a]) => (
-                    <Link key={k} href={toggle(k)} aria-current={chosen.includes(k) ? "true" : undefined} className={`chip ${chosen.includes(k) ? "chip-on" : ""}`}>
+                    <Link key={k} rel="nofollow" href={toggle(k)} aria-current={chosen.includes(k) ? "true" : undefined} className={`chip ${chosen.includes(k) ? "chip-on" : ""}`}>
                       {a.label}{chosen.includes(k) ? <span aria-hidden="true">×</span> : <span className="opacity-60">{res.amenity_counts?.[k] ?? 0}</span>}
                     </Link>
                   ))}
@@ -155,7 +163,7 @@ export default async function Directory({ searchParams }: { searchParams: Promis
             );
           })}
           <p className="meta">Shows places whose listing says they offer it. Many listings don&apos;t say yet, so a place left out may still offer it: call ahead if you need to be sure.
-            {chosen.length > 0 && <> <Link href={link({ amenity: undefined, page: undefined })} className="link">Clear these</Link></>}</p>
+            {chosen.length > 0 && <> <Link rel="nofollow" href={link({ amenity: undefined, page: undefined })} className="link">Clear these</Link></>}</p>
         </div>
       </details>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -163,14 +171,14 @@ export default async function Directory({ searchParams }: { searchParams: Promis
           {paged && lastPage > 1 && ` · showing ${(page - 1) * PER_PAGE + 1} to ${(page - 1) * PER_PAGE + res.items.length}`}
           {!onMap && res.total > 1 && (searching ? " · best matches first" : !sp.open && " · open ones first")}</p>
         <nav aria-label="Choose how to see the results" className="flex gap-2">
-          <Link href={link({ view: undefined })} aria-current={!onMap ? "true" : undefined} className={`chip ${!onMap ? "chip-on" : ""}`}>List</Link>
-          <Link href={link({ view: "map" })} aria-current={onMap ? "true" : undefined} className={`chip ${onMap ? "chip-on" : ""}`}><Icon name="pin" size={14} />Map</Link>
+          <Link rel="nofollow" href={link({ view: undefined })} aria-current={!onMap ? "true" : undefined} className={`chip ${!onMap ? "chip-on" : ""}`}>List</Link>
+          <Link rel="nofollow" href={link({ view: "map" })} aria-current={onMap ? "true" : undefined} className={`chip ${onMap ? "chip-on" : ""}`}><Icon name="pin" size={14} />Map</Link>
         </nav>
       </div>
       {res.total === 0 && chosen.length > 0 && (
         <p className="empty">
           No listing here says it offers {chosen.length === 1 ? "that" : "all of these"} yet. Many listings don&apos;t say what they offer, so
-          try fewer options or <Link href={link({ amenity: undefined, page: undefined })} className="link">clear them</Link>.
+          try fewer options or <Link rel="nofollow" href={link({ amenity: undefined, page: undefined })} className="link">clear them</Link>.
         </p>
       )}
       {res.total === 0 && !chosen.length && (
