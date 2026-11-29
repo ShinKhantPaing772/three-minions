@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Icon } from "@/components/Icon";
+import { ListSearch } from "@/components/ListSearch";
 import { PageHeader } from "@/components/PageHeader";
 import { SourceIcon, sourceLook } from "@/components/SourceTag";
 import { serverApi } from "@/lib/api";
 import { host, refHref, type News, type Ref, type Story } from "@/lib/community";
 import { dateTime } from "@/lib/format";
+import { readSearch, saysAll } from "@/lib/search";
 import { pageMeta } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({
@@ -76,7 +78,7 @@ function Choice({ href, on, count, look, children }: { href: string; on: boolean
   );
 }
 
-export default async function LocalNews({ searchParams }: { searchParams: Promise<{ month?: string; outlet?: string }> }) {
+export default async function LocalNews({ searchParams }: { searchParams: Promise<{ month?: string; outlet?: string; q?: string }> }) {
   const sp = await searchParams;
   const { outlets, stories } = await serverApi<News>("/news");
   const allMonths = [...new Set(stories.map((s) => s.published.slice(0, 7)))]; // newest first, like the stories
@@ -85,14 +87,16 @@ export default async function LocalNews({ searchParams }: { searchParams: Promis
   const outlet = outlets.find((o) => o.id === sp.outlet);
   const inMonth = (s: Story, m?: string) => !m || s.published.startsWith(m);
   const fromOutlet = (s: Story, id?: string) => !id || s.outlet.id === id;
-  const shown = stories.filter((s) => inMonth(s, month) && fromOutlet(s, outlet?.id));
-  // Each button counts what it would show alongside the other choice.
-  const countMonth = (m?: string) => stories.filter((s) => inMonth(s, m) && fromOutlet(s, outlet?.id)).length;
-  const countOutlet = (id?: string) => stories.filter((s) => inMonth(s, month) && fromOutlet(s, id)).length;
+  const q = readSearch(sp.q);
+  const found = q ? stories.filter((s) => saysAll(q, s.headline, s.summary, s.section, s.outlet.name, s.byline, s.about?.name, ...s.mentions.map((r) => r.name))) : stories;
+  const shown = found.filter((s) => inMonth(s, month) && fromOutlet(s, outlet?.id));
+  // Each button counts what it would show alongside the other choice and the words searched.
+  const countMonth = (m?: string) => found.filter((s) => inMonth(s, m) && fromOutlet(s, outlet?.id)).length;
+  const countOutlet = (id?: string) => found.filter((s) => inMonth(s, month) && fromOutlet(s, id)).length;
   // The choices live in the address, so they can be shared and work without JavaScript.
-  const link = (m?: string, o?: string) => {
-    const q = new URLSearchParams({ ...(m ? { month: m } : {}), ...(o ? { outlet: o } : {}) }).toString();
-    return q ? `/news?${q}` : "/news";
+  const link = (m?: string, o?: string, words = q) => {
+    const query = new URLSearchParams({ ...(m ? { month: m } : {}), ...(o ? { outlet: o } : {}), ...(words ? { q: words } : {}) }).toString();
+    return query ? `/news?${query}` : "/news";
   };
   const years = new Set(allMonths.map((m) => m.slice(0, 4))).size > 1;
   const kinds = new Map(outlets.map((o) => [o.id, o.kind]));
@@ -114,6 +118,7 @@ export default async function LocalNews({ searchParams }: { searchParams: Promis
 
       {stories.length > 0 && (
         <div className="space-y-4">
+          <ListSearch action="/news" label="Search headlines and summaries" placeholder="Try bridge, library or market" q={q} keep={{ month, outlet: outlet?.id }} clearHref={link(month, outlet?.id, "")} />
           <nav aria-label="Filter by month" className="space-y-1.5">
             <p className="eyebrow" aria-hidden="true">Month</p>
             <div className="flex flex-wrap gap-2">
@@ -144,7 +149,12 @@ export default async function LocalNews({ searchParams }: { searchParams: Promis
           <h2 className="section-title">{monthName(ym)}</h2>
           <ul className="space-y-3">{list.map((s, i) => <Item key={s.id} s={s} kind={kinds.get(s.outlet.id)} index={i} />)}</ul>
         </section>
-      )) : stories.length ? (
+      )) : q ? (
+        <p className="empty">
+          We couldn&apos;t find a story about &ldquo;<span className="break-words">{q}</span>&rdquo;{month || outlet ? " with these filters" : ""}. We only search headlines and short summaries, not the full stories.{" "}
+          <Link href="/news" className="link">See all the news</Link>
+        </p>
+      ) : stories.length ? (
         <p className="empty">
           No stories from {outlet?.name ?? "any source"}{month ? ` in ${monthName(month)}` : ""} are listed here.{" "}
           <Link href="/news" className="link">Clear filters</Link>
