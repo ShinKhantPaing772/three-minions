@@ -59,6 +59,18 @@ export default function Privacy() {
             this browser tab until you close the tab or press Start over. Spur&apos;s own terms cover what it keeps, so leave
             out personal details. Board posts, replies and shoutouts are residents&apos; own words, and are never sent to it.
           </li>
+          <li id="registration" className="scroll-mt-36">
+            <strong>Registering for an event</strong> keeps the name you put on the ticket, how many people it&apos;s for,
+            whether you cancelled it, and when it was checked in at the door. If you&apos;re signed in, it&apos;s linked to your
+            account so it shows under My tickets. Organizers see only totals. They see the name on a ticket only when they
+            scan it at the door. Anyone with your ticket&apos;s link can open or cancel it. Without an account, this browser
+            keeps the link for you.
+          </li>
+          <li>
+            <strong>Wallet passes:</strong> Add to Google Wallet sends the event&apos;s details, the name on your ticket and its
+            code to Google, and only when you press it. Adding a ticket to Apple Wallet happens on your iPhone, from the QR
+            code, so this site sends Apple nothing.
+          </li>
           <li><strong>Not built yet:</strong> a way to delete your account or download your data.</li>
         </ul>
         <ConsentChoice />

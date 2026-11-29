@@ -19,6 +19,15 @@ class Settings(BaseSettings):
     # Spur's models reason before answering. "low" keeps a call near a second; empty leaves the model's default.
     spur_reasoning_effort: str = "low"
 
+    # The website's address, for links the API hands out (the QR code on a wallet pass).
+    # Empty means the first CORS origin, which is the website.
+    site_url: str = ""
+    # Google Wallet (app/services/wallet.py): the issuer ID from the Google Pay & Wallet Console, and
+    # a Google Cloud service account's JSON key, pasted whole. Never commit either. Without both,
+    # tickets just don't offer Google Wallet.
+    google_wallet_issuer_id: str = ""
+    google_wallet_service_account: str = ""
+
     @field_validator("database_url")
     @classmethod
     def use_psycopg(cls, url: str) -> str:

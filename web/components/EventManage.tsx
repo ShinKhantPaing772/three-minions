@@ -18,7 +18,9 @@ const ACTIONS: Record<Action, { button: string; title: string; explain: string; 
     explain: "For duplicates and mistakes. The event is hidden right away. If it isn't going ahead, cancel it instead, so people can find that out." },
 };
 
-export function EventManage({ id, organizer, status, repeats }: { id: string; organizer?: { kind: string; id: string } | null; status: string; repeats: boolean }) {
+export function EventManage({ id, organizer, status, repeats, registration = false }: {
+  id: string; organizer?: { kind: string; id: string } | null; status: string; repeats: boolean; registration?: boolean;
+}) {
   const { session } = useSession();
   const router = useRouter();
   const mine = useOrganizers();
@@ -36,6 +38,7 @@ export function EventManage({ id, organizer, status, repeats }: { id: string; or
       <h2 className="text-sm font-medium text-ink">Manage this event</h2>
       <div className="flex flex-wrap gap-2">
         <Link href={`/events/${id}/edit`} className="chip chip-on">Edit event</Link>
+        {registration && <Link href={`/events/${id}/door`} className="chip chip-on">Door check-in</Link>}
         {offered.map((a) => <button key={a} type="button" className="chip" onClick={() => open(a)}>{ACTIONS[a].button}</button>)}
       </div>
       {action && (

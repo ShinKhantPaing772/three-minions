@@ -11,7 +11,7 @@ from app.core.security import is_admin, is_verified_owner, optional_user, requir
 from app.db import get_db
 from app.models import Business, Record, Reply, ReviewItem, User
 from app.services import events as ev
-from app.services import fair
+from app.services import fair, registrations
 from app.services.creators import public_creators
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
@@ -55,7 +55,7 @@ def _ref(names: dict, ref: dict | None) -> dict | None:
 def _event_out(e: dict, names: dict) -> dict:
     return {k: e.get(k) for k in ("id", "title", "type", "starts", "ends", "location_text", "description", "is_free",
                                    "tickets", "event_status", "previous_starts", "rsvp_url", "online_url", "attendance_mode",
-                                   "age_range", "recurrence", "capacity", "last_updated")} | {
+                                   "age_range", "recurrence", "capacity", "last_updated", "registration", "party_max")} | {
         "features": [f for f in ev.FEATURES if f in (e.get("features") or [])],
         "venue": _venue(names, e.get("venue")), "organizer": _ref(names, e.get("organizer"))}
 
@@ -180,6 +180,7 @@ def event(event_id: str, db: Session = Depends(get_db)):
     current, _ = _dated(r.data, now_in_town())
     return _event_out(current, names) | {"dates": current["dates"], "history": history,
                                          "rsvps": _counts_for(_rsvp_counts(db), event_id),
+                                         "registration_status": registrations.public_status(db, r.data),
                                          "performers": _performers(db, names, r.data.get("performers"))}
 
 
@@ -454,6 +455,8 @@ def suggest_event(body: SuggestionIn, request: Request,
     ev.check_organizer(db, fields["organizer"])
     if fields["organizer"]["kind"] == "town":
         raise HTTPException(422, "Only the town can add its own events. Choose Someone else and say who it is.")
+    if fields["registration"]:
+        raise HTTPException(422, ev.SUGGESTION_REGISTRATION)
     if datetime.fromisoformat(fields["ends"] or fields["starts"]) < now_in_town():
         raise HTTPException(422, "That time has already passed")
     waiting = [i for i in ev.pending_items(db) if i.submitted_by == user.id and i.data["action"] == "create"]
@@ -526,6 +529,8 @@ def change_my_request(item_id: str, body: RequestEdit, request: Request,
         if d.get("suggested"):
             if fields["organizer"]["kind"] == "town":
                 raise HTTPException(422, "Only the town can add its own events. Choose Someone else and say who it is.")
+            if fields["registration"]:
+                raise HTTPException(422, ev.SUGGESTION_REGISTRATION)
         elif not ev.can_manage(db, user, fields["organizer"]):
             raise HTTPException(403, "You can only add events for a business you own or a group you organize")
         if datetime.fromisoformat(fields["ends"] or fields["starts"]) < now_in_town():
