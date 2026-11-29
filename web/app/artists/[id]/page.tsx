@@ -9,7 +9,7 @@ import { ShareButton } from "@/components/ShareButton";
 import { serverApiIfFound } from "@/lib/api";
 import { host, refHref } from "@/lib/community";
 import { family, LICENCE_URL, works, type Creator, type Family, type Work } from "@/lib/creators";
-import { clip, pageMeta } from "@/lib/site";
+import { clip, pageMeta, SITE_URL } from "@/lib/site";
 
 const load = (id: string) => serverApiIfFound<Creator>(`/creators/${encodeURIComponent(id)}`);
 
@@ -18,6 +18,34 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!c) return { title: "Artist not found" };
   return pageMeta({ title: c.name, shareTitle: `${c.name} · ${c.discipline ?? "Local artist"} in Fergie`,
     description: clip(c.bio ?? `${c.name}, ${c.discipline ?? "a local artist"} in Fergie.`), path: `/artists/${c.id}`, type: "article" });
+}
+
+/**
+ * schema.org data, so search engines and AI assistants can read who this is and what they've made. Only what the
+ * page itself shows: the works the API sends are already only the confirmed ones, and no account is named.
+ */
+function jsonLd(c: Creator) {
+  const url = `${SITE_URL}/artists/${c.id}`;
+  // A circle or collective is credited as a group, and its discipline says so in the plural ("Quilters").
+  const group = /s$/i.test(c.discipline ?? "");
+  const person = {
+    "@type": group ? "Organization" : "Person", "@id": url, url, name: c.name,
+    ...(group ? { knowsAbout: c.discipline ?? undefined } : { jobTitle: c.discipline ?? undefined }), description: c.bio ?? undefined,
+    sameAs: c.website ? [c.website] : undefined,
+    [group ? "location" : "homeLocation"]: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: "Fergie", addressRegion: "ON", addressCountry: "CA" } },
+  };
+  const made = c.works.map((w) => {
+    const place = w.depicts && refHref(w.depicts);
+    return {
+      "@type": "CreativeWork", name: w.title, creator: { "@id": url },
+      dateCreated: w.year ? String(w.year) : undefined, artMedium: w.medium ?? undefined, size: w.dimensions ?? undefined,
+      // A licence with its own terms is linked; "All rights reserved" is only named.
+      license: w.licence ? LICENCE_URL[w.licence] : undefined, copyrightNotice: w.licence && !LICENCE_URL[w.licence] ? w.licence : undefined,
+      creditText: w.credit_line ?? undefined,
+      contentLocation: w.depicts ? { "@type": "Place", name: w.depicts.name, url: place ? `${SITE_URL}${place}` : undefined } : undefined,
+    };
+  });
+  return { "@context": "https://schema.org", "@graph": [person, ...made] };
 }
 
 function WorkCard({ w, of }: { w: Work; of: Family }) {
@@ -60,6 +88,7 @@ export default async function Artist({ params }: { params: Promise<{ id: string 
   const of = family(c.discipline);
   return (
     <article className="mx-auto max-w-3xl space-y-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(c)).replace(/</g, "\\u003c") }} />
       <BackLink href="/artists">All local artists</BackLink>
       <header className="space-y-3 border-b border-line pb-6">
         <DisciplineTag discipline={c.discipline} />
