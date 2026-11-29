@@ -8,7 +8,7 @@ import { EventFacts, EventOffers } from "@/components/EventFacts";
 import { EventManage } from "@/components/EventManage";
 import { ReportEvent } from "@/components/ReportEvent";
 import { Icon } from "@/components/Icon";
-import { ShareEvent } from "@/components/ShareEvent";
+import { ShareButton } from "@/components/ShareButton";
 import { serverApi, serverApiIfFound } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { FIELD_NAMES, hasEnded, longWhen, placeName, repeats, STATUS, type Comment, type Ev, type Unavailable, when } from "@/lib/events";
@@ -119,8 +119,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         </dl>
       ) : null}
 
-      <ShareEvent path={`/events/${e.id}`}
-        summary={`${STATUS[e.event_status] ? `${STATUS[e.event_status]}: ` : ""}${e.title}, ${longWhen(e.starts)}`} />
+      <ShareButton
+        title={`${STATUS[e.event_status] ? `${STATUS[e.event_status]}: ` : ""}${e.title}, ${longWhen(e.starts)}`} />
 
       <ReportEvent key={`report-${e.id}`} id={e.id} />
 

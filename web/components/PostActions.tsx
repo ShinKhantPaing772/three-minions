@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 
+import { ShareButton } from "./ShareButton";
 import { useSession } from "./useSession";
 
 const LABELS: Record<string, string> = { thanks: "Thanks", helpful: "Helpful", me_too: "Me too" };
@@ -37,14 +38,6 @@ export function PostActions({ id, title, counts }: { id: string; title: string; 
     }
   }
 
-  async function share() {
-    const url = window.location.href;
-    try {
-      if (navigator.share) await navigator.share({ title, url });
-      else { await navigator.clipboard.writeText(url); setMsg("Link copied. It previews with the post's title."); }
-    } catch { /* cancelled */ }
-  }
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -56,8 +49,7 @@ export function PostActions({ id, title, counts }: { id: string; title: string; 
             {LABELS[k]} <span key={c[k] ?? 0} className="pop inline-block">{c[k] ?? 0}</span>
           </button>
         ))}
-        <button onClick={share} className="chip sm:ml-auto">Share</button>
-        <a href={`/board/${id}/flyer`} className="chip">Print a flyer</a>
+        <a href={`/board/${id}/flyer`} className="chip sm:ml-auto">Print a flyer</a>
       </div>
       {session ? (
         <form className="flex gap-2" onSubmit={async (e) => {
@@ -76,6 +68,7 @@ export function PostActions({ id, title, counts }: { id: string; title: string; 
         <p className="text-sm"><Link href="/login" className="link">Sign in</Link> to reply.</p>
       )}
       {msg && <p role="status" className="text-sm">{msg}</p>}
+      <ShareButton title={title} />
     </div>
   );
 }

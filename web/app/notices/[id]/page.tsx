@@ -56,9 +56,9 @@ export default async function NoticePage({ params }: { params: Promise<{ id: str
       </dl>
       {n.location && <NoticeMap single focus={n.id} notices={[{ ...n, phase: n.state === "active" ? "live" : n.state === "upcoming" ? "upcoming" : "earlier" }]} />}
       <NoticeEditor notice={n} areas={town?.neighbourhoods ?? []} severities={severities} />
+      <ShareButton title={noticeTitle(n)} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <ShareButton title={noticeTitle(n)} />
           {(n.state === "active" || n.state === "upcoming") && <Link href={`/notices/${n.id}/flyer`} className="chip">Print a flyer</Link>}
         </div>
         <Link href="/notices" className="tap link text-sm">See other {noticeKind(n.kind).toLowerCase()} and town notices</Link>
