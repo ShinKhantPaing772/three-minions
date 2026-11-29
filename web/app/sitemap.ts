@@ -8,8 +8,10 @@ export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { items } = await serverApi<{ items: { id: string; last_updated?: string }[] }>("/businesses?limit=100");
-  const fixed = ["", "/directory", "/events", "/news", "/groups", "/board", "/notices", "/insights", "/privacy"].map((p) => ({ url: `${SITE_URL}${p}` }));
-  const [notices, report, events] = await Promise.all([serverApi<{ active: Notice[]; upcoming?: Notice[] }>("/notices"), serverApi<Gaps>("/insights/gaps"), serverApi<{ id: string }[]>("/events")]);
-  const details = [...[...notices.active, ...(notices.upcoming ?? [])].map((n) => `/notices/${n.id}`), ...report.gaps.map(gapPath), ...events.map((e) => `/events/${e.id}`)].map((p) => ({ url: `${SITE_URL}${p}` }));
+  const fixed = ["", "/directory", "/events", "/news", "/groups", "/creators", "/board", "/notices", "/insights", "/privacy"].map((p) => ({ url: `${SITE_URL}${p}` }));
+  const [notices, report, events, creators] = await Promise.all([serverApi<{ active: Notice[]; upcoming?: Notice[] }>("/notices"), serverApi<Gaps>("/insights/gaps"),
+    serverApi<{ id: string }[]>("/events"), serverApi<{ id: string }[]>("/creators")]);
+  const details = [...[...notices.active, ...(notices.upcoming ?? [])].map((n) => `/notices/${n.id}`), ...report.gaps.map(gapPath), ...events.map((e) => `/events/${e.id}`),
+    ...creators.map((c) => `/creators/${c.id}`)].map((p) => ({ url: `${SITE_URL}${p}` }));
   return [...fixed, ...details, ...items.map((b) => ({ url: `${SITE_URL}/businesses/${b.id}`, lastModified: b.last_updated }))];
 }
