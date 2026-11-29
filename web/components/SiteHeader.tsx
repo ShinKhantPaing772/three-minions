@@ -109,12 +109,14 @@ export function SiteHeader() {
   useEffect(() => { setMenuOpen(false); }, [path]);
 
   return (
+    <>
+    {/* Above the pinned header, so it scrolls away and leaves more of a small screen for the page. */}
+    {session?.user.is_demo && (
+      <div className="bg-yellow-wash px-4 py-1 text-center text-xs text-yellow-ink print:hidden">
+        You&apos;re using the demo {session.user.display_name.replace("Demo ", "").toLowerCase()} account.
+      </div>
+    )}
     <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur print:hidden">
-      {session?.user.is_demo && (
-        <div className="bg-yellow-wash px-4 py-1 text-center text-xs text-yellow-ink">
-          You&apos;re using the demo {session.user.display_name.replace("Demo ", "").toLowerCase()} account.
-        </div>
-      )}
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
         <div className="flex min-h-14 items-center justify-between gap-4">
           <div className="flex items-center gap-1">
@@ -160,6 +162,7 @@ export function SiteHeader() {
       {menuOpen && <SideMenu links={links} path={path} signedInAs={session?.user.display_name ?? null} onSignOut={signOut}
         onClose={() => { setMenuOpen(false); menuButton.current?.focus(); }} />}
     </header>
+    </>
   );
 }
 
