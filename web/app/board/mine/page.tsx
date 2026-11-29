@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { KindTag } from "@/components/KindTag";
 import { PageHeader } from "@/components/PageHeader";
 import { useSession } from "@/components/useSession";
 import { api } from "@/lib/api";
-import { kindName } from "@/lib/board";
 import { dateTime } from "@/lib/format";
 
 type Mine = { id: string; kind: string; title: string; body: string; created: string; status: string; rejection_reason?: string | null };
@@ -41,7 +41,7 @@ export default function MyPosts() {
               const [label, colour] = STATUS[p.status] ?? [p.status, "tag-plain"];
               return (
                 <li key={p.id} className="card space-y-2">
-                  <div className="flex flex-wrap gap-2"><span className={`tag ${colour}`}>{label}</span><span className="tag tag-plain">{kindName(p.kind)}</span></div>
+                  <div className="flex flex-wrap gap-2"><span className={`tag ${colour}`}>{label}</span><KindTag kind={p.kind} /></div>
                   <h2 className="card-title">{p.status === "approved" ? <Link href={`/board/${p.id}`} className="link">{p.title}</Link> : p.title}</h2>
                   <p className="whitespace-pre-line text-sm">{p.body}</p>
                   {p.status === "rejected" && p.rejection_reason && <p className="text-sm text-red-ink">Reason: {p.rejection_reason}</p>}

@@ -3,10 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
+import { KindTag } from "@/components/KindTag";
 import { PostActions } from "@/components/PostActions";
 import { ReplyThread, type BoardReply } from "@/components/ReplyThread";
 import { serverApi, serverApiIfFound } from "@/lib/api";
-import { kindName } from "@/lib/board";
 import { dateTime } from "@/lib/format";
 import { clip, pageMeta } from "@/lib/site";
 
@@ -33,7 +33,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
     <article className="mx-auto max-w-2xl space-y-8">
       <BackLink href="/board">Community board</BackLink>
       <header className="space-y-3 border-b border-line pb-6">
-        <Link href={`/board?kind=${p.kind}`} className="tap tag tag-plain">{kindName(p.kind)}</Link>
+        <Link href={`/board?kind=${p.kind}`} className="tap inline-block"><KindTag kind={p.kind} /></Link>
         <h1 className="page-title">{p.title}</h1>
         <p className="meta capitalize">{p.author} · {dateTime(p.created)}{p.neighbourhood ? ` · ${p.neighbourhood.replace("-", " ")}` : ""}</p>
       </header>
