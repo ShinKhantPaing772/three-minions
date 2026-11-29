@@ -28,7 +28,7 @@ export default async function Insights() {
         )}
       </PageHeader>
 
-      {r.gaps.length ? <GapRanking gaps={r.gaps} min={r.min_visitors} periods={r.periods} />
+      {r.gaps.length ? <GapRanking gaps={r.gaps} min={r.min_visitors} windows={r.windows} weeks={r.window_weeks} />
         : <p className="empty">No need has reached the privacy limit yet, so there&apos;s nothing to show.</p>}
 
       <section id="how" className="empty scroll-mt-40 space-y-3">
@@ -38,8 +38,8 @@ export default async function Insights() {
           <li>Counts of people, including the comparison of weeks and the share from outside Fergie, include only people who agreed to be counted, each once. The number of searches and the share that found nothing include every search.</li>
           {r.min_visitors && <li>A need appears only when at least {r.min_visitors} of those people searched for it. {r.hidden_small_signals} smaller signals are kept private.</li>}
           {r.min_visitors && <li>We don&apos;t publish a count of fewer than {r.min_visitors} people. The share from outside Fergie appears only when at least {r.min_visitors} people were outside and at least {r.min_visitors} weren&apos;t.</li>}
-          {r.count_step && <li>Each chart splits the time into three parts of about a month each. Their numbers are rounded down to a multiple of {r.count_step}, so a hidden one can&apos;t easily be worked out from the total.</li>}
-          {r.count_step && <li>&quot;Lately&quot; compares the last part with the first. We say more or fewer only when the rounded and hidden numbers make that certain.</li>}
+          {r.count_step && <li>Each point on a line counts the people who searched in the {r.window_weeks} weeks up to it, so neighbouring points share some weeks. The numbers are rounded down to a multiple of {r.count_step}, which makes a hidden one much harder to work out.</li>}
+          {r.count_step && <li>&quot;Lately&quot; compares the last point with the first. We say more or fewer only when the rounded and hidden numbers make that certain.</li>}
           {r.weeks && <li>We look at {r.weeks} weeks, ending with the last week that had enough searches to compare (at least a quarter of a usual week). That way a few new searches can&apos;t make every need look like it&apos;s fading, but very new searches may not show yet.</li>}
           <li>We never show who searched.</li>
         </ul>

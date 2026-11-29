@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
 import { CountUp } from "@/components/CountUp";
-import { DemandChart } from "@/components/DemandChart";
 import { ShareButton } from "@/components/ShareButton";
+import { Spark } from "@/components/Spark";
 import { serverApi } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { pageMeta } from "@/lib/site";
@@ -32,7 +32,7 @@ export default async function GapPage({ params }: { params: Promise<{ slug: stri
   const { report, gap } = data;
   const others = report.gaps.filter((g) => g.key !== gap.key);
   const [trend, colour] = TREND[gap.trend];
-  const tallest = Math.max(0, ...report.gaps.flatMap((g) => g.period_visitors.map((n) => n ?? 0)));
+  const tallest = Math.max(0, ...report.gaps.flatMap((g) => g.trend_visitors.map((n) => n ?? 0)));
   const stats: [string, number | null, string, string][] = [
     ["People who searched", gap.visitors, "", "Each person is counted once, and only if they agreed to be counted."],
     ["Searches", gap.searches, "", "Every search for this need, including repeats and visits without consent."],
@@ -65,7 +65,7 @@ export default async function GapPage({ params }: { params: Promise<{ slug: stri
 
       <section className="card space-y-4">
         <h2 className="section-title">Interest over time</h2>
-        <DemandChart counts={gap.period_visitors} periods={report.periods} min={report.min_visitors} max={tallest} large />
+        <Spark values={gap.trend_visitors} windows={report.windows} weeks={report.window_weeks} label={gap.label} min={report.min_visitors} max={tallest} large />
       </section>
 
       <div className="grid gap-4 md:grid-cols-2">

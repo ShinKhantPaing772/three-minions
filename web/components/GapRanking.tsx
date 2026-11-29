@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { DemandChart } from "@/components/DemandChart";
 import { Icon } from "@/components/Icon";
+import { Spark } from "@/components/Spark";
 import { gapPath, TREND, type Gap, type Gaps } from "@/lib/types";
 
 type Measure = "people" | "outside";
@@ -15,11 +15,11 @@ const MEASURES: Record<Measure, { label: string; value: (g: Gap) => number; unit
 };
 
 /** Every need in one column at one width, so they can be compared at a glance. */
-export function GapRanking({ gaps, min, periods }: { gaps: Gap[]; min: number; periods: Gaps["periods"] }) {
+export function GapRanking({ gaps, min, windows, weeks }: { gaps: Gap[]; min: number; windows: Gaps["windows"]; weeks: number }) {
   const [measure, setMeasure] = useState<Measure>("people");
   const m = MEASURES[measure];
   const whole = m.whole(gaps);
-  const tallest = Math.max(0, ...gaps.flatMap((g) => g.period_visitors.map((n) => n ?? 0)));
+  const tallest = Math.max(0, ...gaps.flatMap((g) => g.trend_visitors.map((n) => n ?? 0)));
   // Sorting by outside interest needs at least two shares that can be published.
   const canSortOutside = gaps.filter((g) => g.out_of_town_share !== null).length > 1;
   // A hidden share goes last. Ties keep the number of people as the second key.
@@ -73,7 +73,7 @@ export function GapRanking({ gaps, min, periods }: { gaps: Gap[]; min: number; p
               </div>
               <div className="flex flex-col items-start justify-between gap-3 text-blue-ink md:items-stretch">
                 <span className={`tag self-start whitespace-nowrap !tracking-normal ${colour}`}>{trend}</span>
-                <DemandChart counts={g.period_visitors} periods={periods} min={min} max={tallest} />
+                <Spark values={g.trend_visitors} windows={windows} weeks={weeks} label={g.label} min={min} max={tallest} />
                 <Link href={gapPath(g)} className="btn btn-secondary" aria-label={`See the evidence for ${g.label}`}>See the evidence<Icon name="arrow" size={14} /></Link>
               </div>
             </li>

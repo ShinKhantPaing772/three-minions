@@ -16,12 +16,12 @@ export type Notice = { id: string; kind: string; severity: string; issued: strin
   location?: { lat: number; lon: number; basis: "street" | "neighbourhood" } | null };
 export type Gap = { key: string; label: string; example_queries: string[]; visitors: number; searches: number;
   zero_result_share: number;
-  /** People in each stretch of time, rounded down. Under the privacy limit it is null: the server never sends it. */
-  period_visitors: (number | null)[]; out_of_town_share: number | null;
+  /** The trend line: people in the few weeks up to each point, rounded down. Under the privacy limit it is null: the server never sends it. */
+  trend_visitors: (number | null)[]; out_of_town_share: number | null;
   trend: "rising" | "steady" | "falling" | "unclear";
   closest_businesses: { id: string; name: string }[] };
 export type Gaps = { gaps: Gap[]; hidden_small_signals: number; min_visitors: number; searches_analysed: number;
-  count_step: number; weeks: number; periods: { from: string; to: string }[];
+  count_step: number; weeks: number; window_weeks: number; windows: { from: string; to: string }[];
   period: { from: string; to: string } };
 /** Each trend label, with its tag colour. */
 export const TREND: Record<Gap["trend"], [string, string]> = {

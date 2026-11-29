@@ -3,8 +3,8 @@
 Group-level only. A gap is shown only when at least MIN_VISITORS different consenting visitors
 searched for it; smaller signals are counted but never shown, so no gap points at a person.
 Every other count of people follows the same rule: under MIN_VISITORS, it is never sent.
-Counts for part of the time are also rounded down, so they can't be subtracted from the total
-to work out a hidden one.
+Counts for part of the time are also rounded down, which makes it much harder to subtract
+them from each other or from the total to work out a hidden one.
 People are counted only if they agreed, and once each, so one person searching fifty times
 can't invent demand.
 """
@@ -22,8 +22,8 @@ MIN_VISITORS = 10
 GENERIC = {"repair", "lessons", "service", "services", "shop", "store", "groomer", "charger"}
 ACRONYMS = {"ev": "EV", "atm": "ATM", "bnb": "B&B"}
 WEEKS = 13
-PERIODS = 3  # the chart's columns: three equal stretches, about a month each
-STEP = 5  # a column's count of people is rounded down to a multiple of this
+WINDOW_WEEKS = 4  # each point on the trend line counts the people of this many weeks
+STEP = 5  # a point's count of people is rounded down to a multiple of this
 QUIET_SHARE = 0.25  # a week with fewer searches than this share of a usual week can't be compared
 STOP = {"a", "an", "the", "in", "near", "me", "for", "fergie", "and", "of", "to", "open", "now", "best", "cheap"}
 # Words people use for the same need. Grouping only merges queries people actually typed.
@@ -52,12 +52,11 @@ def find_gaps(db: Session, min_visitors: int = MIN_VISITORS) -> dict:
     start = end - timedelta(weeks=WEEKS)
     # Only searches inside the dates we show are counted, in time order.
     timed = sorted(((t, r) for t, r in timed if start < t <= end), key=lambda x: (x[0], x[1].id))
-    # Where one column of the chart ends and the next begins: at midnight, so no day is in two of them.
-    cuts = [(start + (end - start) * i / PERIODS).replace(hour=0, minute=0, second=0, microsecond=0)
-            for i in range(1, PERIODS)]
+    # Where each week begins: at midnight, so no day is in two of them.
+    cuts = [(start + timedelta(weeks=i)).replace(hour=0, minute=0, second=0, microsecond=0) for i in range(1, WEEKS)]
 
     groups: dict[str, dict] = defaultdict(lambda: {"queries": defaultdict(int), "searches": 0, "zero": 0,
-                                                    "regions": {}, "periods": [set() for _ in range(PERIODS)]})
+                                                    "regions": {}, "weeks": [set() for _ in range(WEEKS)]})
     for ts, r in timed:
         key = normalise(r.query or "")
         if not key:
@@ -72,7 +71,7 @@ def find_gaps(db: Session, min_visitors: int = MIN_VISITORS) -> dict:
             continue
         # the latest region we have for each person
         g["regions"][who] = r.visitor_region or g["regions"].get(who)
-        g["periods"][sum(ts >= cut for cut in cuts)].add(who)
+        g["weeks"][sum(ts >= cut for cut in cuts)].add(who)
 
     gaps, hidden = [], 0
     for key, g in groups.items():
@@ -83,7 +82,8 @@ def find_gaps(db: Session, min_visitors: int = MIN_VISITORS) -> dict:
             hidden += 1
             continue
         top_query = max(g["queries"].items(), key=lambda kv: kv[1])[0]
-        counts = [_public(len(p), min_visitors) for p in g["periods"]]
+        counts = [_public(len(set().union(*g["weeks"][i:i + WINDOW_WEEKS])), min_visitors)
+                  for i in range(WEEKS - WINDOW_WEEKS + 1)]
         outside = sum(1 for region in g["regions"].values() if region and region != "fergie")
         # Both sides must be big enough, or the share would give away the small one.
         share_shown = min(outside, people - outside) >= min_visitors
@@ -94,7 +94,7 @@ def find_gaps(db: Session, min_visitors: int = MIN_VISITORS) -> dict:
             "visitors": people,
             "searches": g["searches"],
             "zero_result_share": round(g["zero"] / g["searches"], 2),
-            "period_visitors": counts,
+            "trend_visitors": counts,
             "trend": _trend(counts[0], counts[-1], min_visitors),
             "out_of_town_share": round(outside / people, 2) if share_shown else None,
             "closest_businesses": _closest(db, key),
@@ -103,9 +103,10 @@ def find_gaps(db: Session, min_visitors: int = MIN_VISITORS) -> dict:
     oldest, newest = timed[0][0], timed[-1][0]
     firsts = [oldest, *cuts]
     lasts = [*(cut - timedelta(days=1) for cut in cuts), newest]
-    periods = [{"from": a.date().isoformat(), "to": b.date().isoformat()} for a, b in zip(firsts, lasts)]
+    windows = [{"from": a.date().isoformat(), "to": b.date().isoformat()}
+               for a, b in zip(firsts, lasts[WINDOW_WEEKS - 1:])]
     return {"gaps": gaps, "hidden_small_signals": hidden, "min_visitors": min_visitors, "count_step": STEP,
-            "periods": periods, "weeks": WEEKS, "searches_analysed": len(timed),
+            "windows": windows, "window_weeks": WINDOW_WEEKS, "weeks": WEEKS, "searches_analysed": len(timed),
             "period": {"from": oldest.date().isoformat(), "to": newest.date().isoformat()}}
 
 
@@ -125,15 +126,16 @@ def _window_end(times: list[datetime]) -> datetime:
 
 
 def _public(count: int, minimum: int) -> int | None:
-    """A column's count of people as it is published: rounded down, or nothing if the group is too small."""
+    """A point's count of people as it is published: rounded down, or nothing if the group is too small."""
     return max(minimum, count - count % STEP) if count >= minimum else None
 
 
 def _trend(first: int | None, last: int | None, minimum: int) -> str:
     """Decided from the published counts alone, so the label can't give away more than the chart.
 
-    A published count stands for itself up to the next step, and a hidden one for anything under
-    the minimum. "More" or "fewer" is said only when it's true wherever in those ranges they fall.
+    It compares the line's first and last points. A published count stands for itself up to the next
+    step, and a hidden one for anything under the minimum. "More" or "fewer" is said only when it's
+    true wherever in those ranges they fall.
     """
     if first is None and last is None:
         return "unclear"

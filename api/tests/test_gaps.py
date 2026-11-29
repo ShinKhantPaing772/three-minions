@@ -22,8 +22,8 @@ def test_gaps_never_send_a_count_of_people_under_the_limit(client):
     low = r["min_visitors"]
     for g in r["gaps"]:
         assert "weekly_visitors" not in g
-        assert len(g["period_visitors"]) == len(r["periods"]) == 3
-        assert all(n is None or (n >= low and n % r["count_step"] == 0) for n in g["period_visitors"])
+        assert len(g["trend_visitors"]) == len(r["windows"]) == r["weeks"] - r["window_weeks"] + 1
+        assert all(n is None or (n >= low and n % r["count_step"] == 0) for n in g["trend_visitors"])
         if g["out_of_town_share"] is not None:
             outside = round(g["out_of_town_share"] * g["visitors"])
             assert low <= outside <= g["visitors"] - low
@@ -40,7 +40,7 @@ def test_trend_says_more_or_fewer_only_when_the_published_counts_make_it_certain
     assert _trend(None, None, 10) == "unclear"
 
 
-def test_a_months_count_is_rounded_down():
+def test_a_points_count_is_rounded_down():
     assert [_public(n, 10) for n in (9, 10, 14, 15, 33)] == [None, 10, 10, 15, 30]
 
 
@@ -89,7 +89,7 @@ def test_searches_without_consent_never_count_as_people():
     # Fifty searches nobody agreed to have counted, all from outside town.
     anonymous = [_search(5000 + i, first + timedelta(days=i), None, "toronto") for i in range(50)]
     r = find_gaps(_Rows(searches + anonymous))["gaps"][0]
-    assert r["visitors"] == 12 and r["period_visitors"] == [10, 10, 10]
+    assert r["visitors"] == 12 and r["trend_visitors"] == [10] * 10
     assert r["out_of_town_share"] is None
     assert r["searches"] == len(searches) + 50
 
