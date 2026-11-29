@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.security import is_admin, is_verified_owner, optional_user
 from app.db import get_db
 from app.models import Business, Record, User
+from app.services import amenities as amenity_rules
 from app.services.business_posts import live_deals, owner_posts
 from app.services.facts import without_accounts
 from app.services.hours import now_in_town, open_now, today_hours
@@ -79,6 +80,7 @@ def search_businesses(
     order: str = Query("name", pattern="^(name|shuffle)$"),
     seed: int = Query(0, ge=0, le=2**31),
     by_hours: bool = False,
+    amenity: list[str] = Query([], max_length=10, description="Options the place must offer, e.g. step_free"),
     viewer: User | None = Depends(optional_user),
     db: Session = Depends(get_db),
 ):
@@ -87,7 +89,14 @@ def search_businesses(
     matches first; only equally good matches are shuffled.
 
     `by_hours=true` puts businesses that are open now first, then ones with no listed hours, then closed
-    ones. Each group keeps the order it had. In a search this only arranges equally good matches."""
+    ones. Each group keeps the order it had. In a search this only arranges equally good matches.
+
+    `amenity` keeps only places whose facts say they offer every option asked for. A place whose
+    listing doesn't say is left out, not counted as "no". `amenity_counts` says, for each option, how
+    many of these results also offer it: what adding that option would find."""
+    unknown = [a for a in amenity if a not in amenity_rules.FILTERS]
+    if unknown:
+        raise HTTPException(422, f"Unknown option: {', '.join(unknown)}")
     rows = db.scalars(select(Business).order_by(Business.name)).all()
     if order == "shuffle":
         random.Random(seed).shuffle(rows)
@@ -95,6 +104,12 @@ def search_businesses(
         rows = [b for b in rows if b.category == category]
     if open:
         rows = [b for b in rows if open_now(b.data)]
+    if amenity:
+        rows = [b for b in rows if all(amenity_rules.offers(b.data, a) for a in amenity)]
+    amenity_counts = {k: 0 for k in amenity_rules.FILTERS}
+    for b in rows:
+        for k in amenity_rules.offered(b.data):
+            amenity_counts[k] += 1
     groups = None
     if by_hours:
         at = now_in_town()  # one moment for everyone, so the order and the counts agree
@@ -113,7 +128,7 @@ def search_businesses(
     if by_hours:
         for item, b in zip(items, rows[offset:offset + limit]):
             item["hours_group"] = group[b.id]
-    return {"total": total, "items": items, **({"groups": groups} if groups else {})}
+    return {"total": total, "items": items, "amenity_counts": amenity_counts, **({"groups": groups} if groups else {})}
 
 
 @router.get("/businesses/{business_id}")

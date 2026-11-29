@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { AMENITIES } from "@/lib/amenities";
 import { serverApi } from "@/lib/api";
 import type { Business, Category } from "@/lib/types";
 import { Icon } from "@/components/Icon";
@@ -17,11 +18,12 @@ import { pageMeta } from "@/lib/site";
 
 export const metadata: Metadata = pageMeta({ title: "Directory", description: "Every business in Fergie: search, browse, see who's open.", path: "/directory" });
 
-type Search = { q?: string; category?: string; open?: string; view?: string; focus?: string; page?: string; seed?: string };
+type Search = { q?: string; category?: string; open?: string; amenity?: string; view?: string; focus?: string; page?: string; seed?: string };
 const PER_PAGE = 12;
 const MOST_AT_ONCE = 100;
 const GROUPS: HoursGroup[] = ["open", "unlisted", "closed", "gone"];
-type Found = { total: number; items: Business[]; groups?: Record<HoursGroup, number> };
+type Found = { total: number; items: Business[]; groups?: Record<HoursGroup, number>; amenity_counts?: Record<string, number> };
+const AMENITY_GROUPS = ["Access", "Food", "Comfort", "Service"];
 
 function Cards({ items, title: Title }: { items: Business[]; title: "h2" | "h3" }) {
   return (
@@ -44,6 +46,9 @@ export default async function Directory({ searchParams }: { searchParams: Promis
   if (sp.q) qs.set("q", sp.q);
   if (sp.category) qs.set("category", sp.category);
   if (sp.open) qs.set("open", "true");
+  // Access and amenity options, kept in the address as one comma-separated list. Unknown ones are dropped.
+  const chosen = (sp.amenity ?? "").split(",").filter((k, i, all) => k in AMENITIES && all.indexOf(k) === i);
+  chosen.forEach((k) => qs.append("amenity", k));
   const onMap = sp.view === "map";
   // A fresh visit to the directory gets a new random order, so no business always sits at the top.
   // The order's seed travels in the page and filter links, so page 2 carries on from page 1.
@@ -74,9 +79,14 @@ export default async function Directory({ searchParams }: { searchParams: Promis
     res.items.push(...more.items);
   }
   const link = (patch: Search) => {
-    const p = new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.category ? { category: sp.category } : {}), ...(sp.open ? { open: "1" } : {}), ...(onMap ? { view: "map" } : {}), seed });
+    const p = new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.category ? { category: sp.category } : {}), ...(sp.open ? { open: "1" } : {}),
+      ...(chosen.length ? { amenity: chosen.join(",") } : {}), ...(onMap ? { view: "map" } : {}), seed });
     Object.entries(patch).forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k)));
     return `/directory?${p}`;
+  };
+  const toggle = (k: string) => {
+    const next = chosen.includes(k) ? chosen.filter((x) => x !== k) : [...chosen, k];
+    return link({ amenity: next.join(",") || undefined, page: undefined });
   };
   // Page 1 keeps "page=1" in its address, so going back to it isn't counted as a new search.
   const pageLink = (n: number) => link({ page: String(n) });
@@ -99,6 +109,7 @@ export default async function Directory({ searchParams }: { searchParams: Promis
         {/* The key resets the field when the address changes, for example after "browse everything". */}
         <SearchBox key={sp.q ?? ""} defaultValue={sp.q} placeholder="What are you looking for?" />
         {sp.category && <input type="hidden" name="category" value={sp.category} />}
+        {chosen.length > 0 && <input type="hidden" name="amenity" value={chosen.join(",")} />}
         {onMap && <input type="hidden" name="view" value="map" />}
         <input type="hidden" name="seed" value={seed} />
         <button className="btn btn-primary"><Icon name="search" />Search</button>
@@ -116,6 +127,36 @@ export default async function Directory({ searchParams }: { searchParams: Promis
           </Link>
         ))}
       </div>
+      {/* Built from the facts each listing already has. Links, not a form, so it works without JavaScript and each choice can be shared. */}
+      <details key={`amenities-${chosen.join(",")}`} open={chosen.length > 0} className="group card !p-0">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+          <span className="text-sm font-medium text-ink">Access and amenities{chosen.length > 0 && <span className="font-normal text-muted"> · {chosen.length} chosen</span>}</span>
+          <span className="chip">
+            <span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span>
+            <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-180">▾</span>
+          </span>
+        </summary>
+        <div className="space-y-3 border-t border-line px-4 py-3">
+          {AMENITY_GROUPS.map((group) => {
+            const options = Object.entries(AMENITIES).filter(([k, a]) => a.group === group && (chosen.includes(k) || (res.amenity_counts?.[k] ?? 0) > 0));
+            if (!options.length) return null;
+            return (
+              <div key={group} className="space-y-1.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted">{group}</p>
+                <div className="flex flex-wrap gap-2">
+                  {options.map(([k, a]) => (
+                    <Link key={k} href={toggle(k)} aria-current={chosen.includes(k) ? "true" : undefined} className={`chip ${chosen.includes(k) ? "chip-on" : ""}`}>
+                      {a.label}{chosen.includes(k) ? <span aria-hidden="true">×</span> : <span className="opacity-60">{res.amenity_counts?.[k] ?? 0}</span>}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          <p className="meta">Shows places whose listing says they offer it. Many listings don&apos;t say yet, so a place left out may still offer it: call ahead if you need to be sure.
+            {chosen.length > 0 && <> <Link href={link({ amenity: undefined, page: undefined })} className="link">Clear these</Link></>}</p>
+        </div>
+      </details>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="eyebrow">{res.total} {res.total === 1 ? "business" : "businesses"}
           {paged && lastPage > 1 && ` · showing ${(page - 1) * PER_PAGE + 1} to ${(page - 1) * PER_PAGE + res.items.length}`}
@@ -125,7 +166,13 @@ export default async function Directory({ searchParams }: { searchParams: Promis
           <Link href={link({ view: "map" })} aria-current={onMap ? "true" : undefined} className={`chip ${onMap ? "chip-on" : ""}`}><Icon name="pin" size={14} />Map</Link>
         </nav>
       </div>
-      {res.total === 0 && (
+      {res.total === 0 && chosen.length > 0 && (
+        <p className="empty">
+          No listing here says it offers {chosen.length === 1 ? "that" : "all of these"} yet. Many listings don&apos;t say what they offer, so
+          try fewer options or <Link href={link({ amenity: undefined, page: undefined })} className="link">clear them</Link>.
+        </p>
+      )}
+      {res.total === 0 && !chosen.length && (
         <p className="empty">
           Nothing in Fergie matches yet. We count searches like this to show the town what&apos;s missing.
           Try a broader word, or <Link href="/directory" className="link">browse everything</Link>.
