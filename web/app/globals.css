@@ -25,6 +25,15 @@
   --color-purple-ink: #5b3d9e;
   --color-slate-wash: #e9ecf1;
   --color-slate-ink: #48566a;
+  /* Four more for the types of community group. */
+  --color-teal-wash: #ddf3f1;
+  --color-teal-ink: #17655c;
+  --color-pink-wash: #fbe9f3;
+  --color-pink-ink: #96306a;
+  --color-brown-wash: #f4eadf;
+  --color-brown-ink: #7a461c;
+  --color-indigo-wash: #e8eafc;
+  --color-indigo-ink: #3f46a8;
 }
 
 @theme inline {
@@ -86,6 +95,15 @@
   .source-paper { --kind-wash: var(--color-blue-wash); --kind-ink: var(--color-blue-ink); }
   .source-web { --kind-wash: var(--color-green-wash); --kind-ink: var(--color-green-ink); }
   .source-other { --kind-wash: var(--color-slate-wash); --kind-ink: var(--color-slate-ink); }
+  /* Types of community group. Red and yellow are left out, as they read as warnings. */
+  .group-sports { --kind-wash: var(--color-green-wash); --kind-ink: var(--color-green-ink); }
+  .group-club { --kind-wash: var(--color-blue-wash); --kind-ink: var(--color-blue-ink); }
+  .group-service { --kind-wash: var(--color-teal-wash); --kind-ink: var(--color-teal-ink); }
+  .group-heritage { --kind-wash: var(--color-brown-wash); --kind-ink: var(--color-brown-ink); }
+  .group-arts { --kind-wash: var(--color-purple-wash); --kind-ink: var(--color-purple-ink); }
+  .group-parents { --kind-wash: var(--color-pink-wash); --kind-ink: var(--color-pink-ink); }
+  .group-faith { --kind-wash: var(--color-indigo-wash); --kind-ink: var(--color-indigo-ink); }
+  .group-online, .group-other { --kind-wash: var(--color-slate-wash); --kind-ink: var(--color-slate-ink); }
   /* On a filter, the type's drawing wears its colour, so the row doubles as a key. */
   .kind-filter .kind-icon { color: var(--kind-ink); }
   .kind-filter.chip-on, .kind-filter.chip-on:hover { background: var(--kind-wash); border-color: var(--kind-ink); color: var(--kind-ink); font-weight: 600; }
