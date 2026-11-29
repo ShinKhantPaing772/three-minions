@@ -60,7 +60,7 @@ function NewEvent() {
   const shown = suggesting ? others! : choices;
   const from = choices.organizers.find((o) => o.kind === "business" && o.id === asked?.business_id);
   return (
-    <div className="mx-auto max-w-2xl space-y-8">
+    <div className="space-y-8">
       <BackLink href="/events">All events</BackLink>
       <PageHeader title={suggesting ? "Suggest an event" : "Add an event"}>
         <p className="text-sm">{admin ? "As an admin, your event is published right away."

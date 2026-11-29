@@ -28,7 +28,7 @@ const SCENARIOS: { who: string; items: [string, string, string][] }[] = [
 
 export default function Demo() {
   return (
-    <div className="mx-auto max-w-4xl space-y-12">
+    <div className="space-y-12">
       <PageHeader eyebrow="Demo" title="Try Fergie in 2 minutes">
         <p>Each link opens the right page, signed in as one of the demo accounts where needed. These are the same accounts and the same site everyone uses.</p>
       </PageHeader>

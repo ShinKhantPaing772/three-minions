@@ -35,7 +35,7 @@ export default async function Board({ searchParams }: { searchParams: Promise<{ 
   if (page > lastPage) redirect(pageLink(lastPage));
   const kindName = new Map(KINDS);
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="space-y-8">
       <PageHeader eyebrow="Neighbour to neighbour" title="Community board"
         action={<div className="flex flex-wrap gap-2"><Link href="/board/mine" className="btn btn-secondary">My posts</Link><Link href="/board/new" className="btn btn-primary">Post to the town</Link></div>} />
       <nav className="flex flex-wrap gap-2" aria-label="Filter posts">

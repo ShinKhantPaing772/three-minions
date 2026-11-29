@@ -104,7 +104,7 @@ export default async function LocalNews({ searchParams }: { searchParams: Promis
     months.set(ym, [...(months.get(ym) ?? []), s]);
   }
   return (
-    <div className="mx-auto max-w-3xl space-y-10">
+    <div className="space-y-10">
       <PageHeader eyebrow="From local outlets" title="Local news">
         <p>
           Headlines from the people who report on Fergie. Each story lives on its outlet&apos;s own site: we show the

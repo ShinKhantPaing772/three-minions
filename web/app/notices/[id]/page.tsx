@@ -39,7 +39,7 @@ export default async function NoticePage({ params }: { params: Promise<{ id: str
     ["Last updated", n.edited ? dateTime(n.edited) : null],
   ];
   return (
-    <article className="mx-auto max-w-2xl space-y-8">
+    <article className="space-y-8">
       <BackLink href="/notices">All notices</BackLink>
       <header className="space-y-3 border-b border-line pb-6">
         <span className={`tag ${n.state === "upcoming" ? "tag-blue" : n.state !== "active" ? "tag-plain" : n.severity === "high" ? "tag-red" : "tag-yellow"}`}>{STATE[n.state]}</span>

@@ -22,7 +22,7 @@ export default function NewPost() {
     <div className="empty mx-auto max-w-md space-y-4 text-center"><p role="status">{done}</p><div className="flex flex-wrap justify-center gap-2"><Link href="/board/mine" className="btn btn-primary">See my posts</Link><Link href="/board" className="btn btn-secondary">Back to the board</Link></div></div>
   );
   return (
-    <div className="mx-auto max-w-xl space-y-8">
+    <div className="space-y-8">
       <PageHeader eyebrow="Community board" title="Post to the town">
         <p className="text-sm">Every post is checked by an admin before it appears. Don&apos;t include anyone&apos;s address or phone number but your own.</p>
       </PageHeader>

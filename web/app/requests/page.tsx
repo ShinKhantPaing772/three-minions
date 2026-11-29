@@ -59,7 +59,7 @@ export default function MyRequests() {
   if (!ready) return null;
   if (!session) return <p className="empty mx-auto max-w-md text-center"><Link href="/login" className="link">Sign in</Link> to see your requests.</p>;
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="space-y-8">
       <PageHeader title="My requests" action={<Link href="/board/mine" className="btn btn-secondary">My posts</Link>}>
         <p className="text-sm">Claims, reports and other things you&apos;ve asked an admin to check. Only you can see this list.</p>
       </PageHeader>

@@ -144,7 +144,7 @@ export default async function Groups({ searchParams }: { searchParams: Promise<{
   const inPerson = groups.filter((g) => g.meets);
   const list = (gs: Group[]) => <ul className="space-y-3">{gs.map((g, i) => <Card key={g.id} g={g} events={upcoming.get(g.id) ?? []} index={i} />)}</ul>;
   return (
-    <div className="mx-auto max-w-3xl space-y-12">
+    <div className="space-y-12">
       <PageHeader eyebrow="Around town" title="Community groups">
         <p>
           Clubs, teams, churches and neighbours&apos; groups. Each one runs on its own site or page, and that&apos;s where

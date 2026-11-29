@@ -48,7 +48,7 @@ export default function EditEvent() {
   const blocked = !admin && (data.page.hidden ? "This event is hidden while it's reviewed, so it can't be edited yet."
     : data.page.waiting.includes("edit") ? "An edit to this event is already waiting for review. You can keep changing it from My requests until an admin decides." : null);
   return (
-    <div className="mx-auto max-w-2xl space-y-8">
+    <div className="space-y-8">
       <BackLink href={`/events/${id}`}>Back to the event</BackLink>
       <PageHeader title="Edit event">
         <p className="text-sm">{admin ? "As an admin, your changes go live right away." : "An admin checks changes first. The event stays as it is until then."}</p>

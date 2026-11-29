@@ -22,7 +22,7 @@ function SectionQueue({ section }: { section: Section }) {
 
   return (
     // A short heading, so a whole page of the book fits on the screen.
-    <div className="review-book mx-auto max-w-5xl space-y-3">
+    <div className="review-book space-y-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <BackLink href="/admin/queue">Review queue</BackLink>
         <h1 className="section-title">{section.name}</h1>
