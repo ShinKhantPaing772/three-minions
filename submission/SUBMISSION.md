@@ -24,6 +24,8 @@ If judges can't reach it from this file, they can't judge it.
 
 A front door to the internet for Fergie that works for someone who never signs up. Visitors search every local business, see who's open now and go straight to the business by phone, website, booking or map. Owners keep their own page true. Residents post to a reviewed community board. Local news and community groups each have a page that sends people on to the outlet's or group's own site. The town gets an "Empty Storefront" view of what people search for and can't find in Fergie. Anyone can also ask **Ask Fergie**, a side panel that answers plain questions from the site's own listings and ends at the business, event or notice itself.
 
+**A day in Fergie** (`/day`) turns a visit into a day in town. A visitor picks a day, an arrival time, how long, on foot or by car, and what sounds good. They get stops that are listed as open for the whole time, each saying how many places fit it, with a numbered map and what's on that day. The plan can be shared or printed with a QR code, and needs no account. The rules are in [`api/app/services/day_plan.py`](../api/app/services/day_plan.py), the page in [`web/app/day/page.tsx`](../web/app/day/page.tsx).
+
 **Live URL:** https://fergie-psi.vercel.app
 
 **Demo video:** TODO
@@ -37,7 +39,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
 - Ask Fergie: the search and the prompts are in [`api/app/services/assistant.py`](../api/app/services/assistant.py), the call to the model in [`llm.py`](../api/app/services/llm.py), and the panel in [`web/components/AskFergie.tsx`](../web/components/AskFergie.tsx).
-- Tests: [`api/tests/`](../api/tests). 353 tests cover fair decisions and appeals, sign-up protections, roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, local news and groups, open-now, server restarts and what Ask Fergie may show.
+- Tests: [`api/tests/`](../api/tests). 385 tests cover the day planner, fair decisions and appeals, sign-up protections, roles, the queue, claims, the board, reply edits and deletes, events and their comments, repeating dates, insights privacy, local news and groups, open-now, server restarts and what Ask Fergie may show.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
@@ -256,6 +258,10 @@ We added one dataset: an open list of English profanities and slurs, for the fil
 - **Only consenting people are counted as people.** Searches without consent still add to the number of searches and the share that found nothing. They no longer add to the comparison of weeks or the out-of-town share, where each one counted as a new person.
 - **A nearly empty week doesn't count.** The 13 weeks end with the last week that had at least a quarter of the usual number of searches. A few searches made after the seed data ends had stretched the dates, which made steady needs look like they were fading. The cost is that very new searches may not show yet.
 - **We only claim what listings show.** A need now says "No listing we found offers this yet" and asks anyone who does to update their listing. Related businesses are matched on whole words about what they do, not on who is welcome there: a brewery that welcomes dogs no longer appears under "dog groomer". It's still a word rule, so a related business can be a loose match.
+- **A day's stops are picked at random, not ranked.** Among places that are listed as open for the whole stop, each has the same chance, so payment, popularity, names and how full a listing is make no difference. Each stop says how many places fit. A kind of place not already in the day comes first. The cost: the route can double back, and a visitor may get a place that suits them less than another. "Swap this stop" draws again.
+- **A day plan never assumes a place is open.** One with no listed hours isn't given a time; it's named separately with its phone. When three or more listings have special hours for a date, it's treated as a likely holiday, and a stop whose listing posted nothing says "Call first". The cost: places that are really open can be left out, and a holiday only one or two listings mention isn't flagged. Owners' notes about hours are shown, but their words aren't worked into the times.
+- **Downtown on foot, the whole town by car.** On foot, stops stay within 1.2 km of Market Square with walks of at most 900 m in a straight line. The cost: places farther out appear only in car plans. Which kinds of shop and arts listing count as a visit is our own short list (errands and lessons are left out).
+- **A shared plan is its choices, not a saved copy.** Nothing about the visitor is asked for or stored: the choices sit in the page's address. The cost: if listed hours change, the same link can show a different plan.
 - **SQLite for local runs, Postgres in production.** A newcomer can run the whole site with no database setup. The cost is that some bugs show only on Postgres: the admin demo reset worked on SQLite and hung on Postgres until we fixed it.
 - **Free hosting on Vercel, Render and Neon.** A small town could run this for nothing. The cost is an API that sleeps when nobody visits, which a scheduled ping works around (see "How it deploys"). A town running it for real would pay for an always-on API.
 
@@ -275,6 +281,7 @@ We added one dataset: an open list of English profanities and slurs, for the fil
 - News and groups come only from the seed. Outlets can't add or correct a story, groups can't edit their listing or ask to be verified, and we don't count clicks out to outlets or groups.
 - No owner reminders when facts get old. Owners can press "Still correct", but nothing prompts them to.
 - Rate limiting is per process and in memory.
+- A day in Fergie uses straight-line distances, not walking or driving routes, and doesn't allow for weather, parking, road closures, price or whether a place takes bookings. Town notices for the date are listed, but don't change the stops. Events are listed beside the plan, not fitted into it. Planned days aren't counted anywhere.
 - Search uses a small synonym list, not full-text ranking.
 - Ask Fergie depends on Spur's service. On the Saturday night of the event, some answers took over a minute. The server waits 20 seconds for the search and 15 for the answer. After that, the panel says it isn't available and links to the directory, events and notices; if only the answer step fails, it still shows what the search found. It covers businesses, events and town notices, not news, groups, artists or the board. Every other feature works without it.
 - Nobody can delete their own account or download their data, and the privacy and terms page says so. That page is our own plain-language summary, not reviewed by a lawyer.
