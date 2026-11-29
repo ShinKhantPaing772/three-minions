@@ -80,6 +80,8 @@ Get an explicit go-ahead from the team before you start building.
 
 We're building the **Fergie portal** for the Smalltown Bigportal track. Don't re-plan; continue from here.
 
+**Feature freeze.** No new features. Only fix bugs, polish what exists and finish the submission.
+
 - **Stack:**
   - `api/` is FastAPI + SQLAlchemy 2. It uses SQLite locally (`api/fergie.db`) and Postgres in production via `DATABASE_URL`.
   - `web/` is Next.js 15 (App Router, Tailwind).
@@ -87,17 +89,17 @@ We're building the **Fergie portal** for the Smalltown Bigportal track. Don't re
 - **Run:**
   - API: `cd api && .venv/bin/python -m scripts.load_seed && .venv/bin/uvicorn app.main:app --reload` (port 8000)
   - Web: `cd web && npm run dev` (port 3000)
-  - Tests: `cd api && .venv/bin/python -m pytest` (24 pass)
+  - Tests: `cd api && .venv/bin/python -m pytest` (427 pass)
   - Data check: `python data/check_data.py` (must stay at 0 flags)
 - **Done:**
   - Core features C1–C5, API and web: roles, directory, claims and owner edits, board, admin queue.
   - Modules: Empty Storefront (`/insights`, `api/app/services/gaps.py`) and owner insights (`/owner`, `api/app/routers/owner.py`).
-  - Bounties: Lighthouse Keeper (JSON-LD on business pages, `/sitemap.xml`, `/robots.txt`, `/llms.txt`) and Corkboard (`/businesses/{id}/sign`, `/board/{id}/flyer`).
+  - Bounties: Lighthouse Keeper (JSON-LD on business pages, `/sitemap.xml`, `/robots.txt`, `/llms.txt`), Corkboard (`/businesses/{id}/sign`, `/board/{id}/flyer`) and Teach the Town to Fish (MCP server at `/mcp`, `api/app/routers/mcp.py`, explained at `/ai`).
+  - Deployed: web on Vercel (https://fergie-psi.vercel.app), API on Render (https://fergie-api.onrender.com), Postgres on Neon. The API runs `load_seed --if-empty` on start, so restarts keep data.
   - Also: consent banner and tracking, events, notices, `/demo` scenario page, one-click demo links `/demo/{admin|resident|owner}?next=/path`, admin `POST /api/v1/admin/reset-demo`.
   - Ask Fergie, the AI chat behind the round button in the bottom right corner: `POST /api/v1/assistant` (`api/app/services/assistant.py`) and `web/components/AskFergie.tsx`, mounted in `web/app/layout.tsx`. It needs `SPUR_API_KEY` and `SPUR_MODEL=spur-glm-5-3` in `api/.env` locally and in Render's dashboard. It only reads public listings through the pages' own search code. Never send board posts, replies or shoutouts to the model, and never build its cards from the model's words. Keep the prompts' instructions free of anything that changes per question, such as the time: Spur is fast only for prompt openings it has seen recently.
 - **Left:**
-  - Deploy: web to Vercel, API to Render, Postgres on Neon. The API runs `load_seed --if-empty` on start, so restarts keep data.
-  - Fill the `TODO`s in `submission/SUBMISSION.md`: team, URLs, video timestamps, a schema.org validator result, the Integrity line.
+  - Fill the `TODO`s in `submission/SUBMISSION.md`: team, video and repo URLs, video timestamps, the Integrity line, and either the MCP assistant screenshot or drop that claim.
   - Record the video. Make the repo public.
 
 ### Rules for any change
