@@ -13,7 +13,9 @@ import { api } from "@/lib/api";
 type Ins = { period?: { from: string; to: string } | null; weeks: Week[];
   totals: { views: number | null; contact_clicks: number | null; contact_rate: number | null };
   contacts: Record<string, number>; how_found: Record<string, number>; regions: Record<string, number>;
-  searches: Record<string, number>; privacy: string; min_people: number; count_step: number; sample_ends?: string | null };
+  searches: Record<string, number>; privacy: string; min_people: number; count_step: number; sample_ends?: string | null;
+  /** People following the page, or null when fewer than 5. */
+  followers?: number | null };
 
 /** A headline figure, or a plain "not enough" where it can't be shown. */
 const Figure = ({ value, suffix }: { value: number | null; suffix: string }) =>
@@ -44,7 +46,7 @@ function Owner() {
       {!ins ? <p className="meta">Loading insights…</p> : (
         <>
           <p className="text-sm text-muted">
-            Figures are rounded down to a multiple of {ins.count_step}, so &ldquo;75+&rdquo; means 75 or more.
+            Figures are rounded down to a multiple of {ins.count_step}, so &ldquo;75+&rdquo; means 75 or more. Your follower total is exact.
           </p>
           {/* Said whenever the latest weeks reach past the sample data, whoever is looking. */}
           {ins.period && ins.sample_ends && ins.period.to > ins.sample_ends && (
@@ -53,12 +55,15 @@ function Owner() {
               Visits after that were recorded by this site as people used it, including anyone trying it out, so don&apos;t read a change there as a change in business.
             </p>
           )}
-          <dl className="grid gap-4 tabular-nums sm:grid-cols-3">
+          <dl className="grid gap-4 tabular-nums sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Page views" tone="tone-blue" icon="search"><Figure value={ins.totals.views} suffix="+" /></Stat>
             <Stat label="Calls, visits, bookings" tone="tone-green" icon="phone"><Figure value={ins.totals.contact_clicks} suffix="+" /></Stat>
             <Stat label="Views that led to contact" tone="tone-purple" icon="arrow">
               {ins.totals.contact_rate !== null && <span className="font-sans text-base text-muted">about </span>}
               <Figure value={ins.totals.contact_rate === null ? null : Math.round(ins.totals.contact_rate * 100)} suffix="%" />
+            </Stat>
+            <Stat label="People following your page" tone="tone-teal" icon="people" note="Only you see this. Who follows isn&apos;t shown.">
+              {ins.followers != null ? <CountUp value={ins.followers} /> : <span className="font-sans text-base text-muted">Fewer than {ins.min_people}</span>}
             </Stat>
           </dl>
           {topSearches(ins.searches) && <p className="tone-blue rounded-lg bg-[var(--kind-wash)] px-4 py-3 text-base font-medium text-[var(--kind-ink)]">{topSearches(ins.searches)}</p>}

@@ -52,14 +52,15 @@ export function Breakdown({ title, tone, icon, data, whole, of }: {
   );
 }
 
-/** One of the three headline figures, with its own colour and drawing. */
-export function Stat({ label, tone, icon, children }: { label: string; tone: string; icon: IconName; children: React.ReactNode }) {
+/** One of the headline figures, with its own colour and drawing. */
+export function Stat({ label, tone, icon, note, children }: { label: string; tone: string; icon: IconName; note?: string; children: React.ReactNode }) {
   return (
     <div className={`${tone} card flex items-start gap-4 !border-t-4 !border-t-[var(--kind-ink)]`}>
       <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--kind-wash)] text-[var(--kind-ink)]"><Icon name={icon} size={22} /></span>
       <div className="min-w-0">
         <dt className="eyebrow">{label}</dt>
         <dd className="font-serif text-4xl text-ink">{children}</dd>
+        {note && <dd className="mt-1 text-xs text-muted">{note}</dd>}
       </div>
     </div>
   );

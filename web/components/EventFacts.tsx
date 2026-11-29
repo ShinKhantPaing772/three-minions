@@ -31,6 +31,8 @@ function Fact({ icon, label, badge, wide, strong, children }: {
 const big = "font-serif text-xl leading-snug tracking-tight";
 
 /** When, where, cost and who: what someone needs to decide whether to go. */
+const STEP_FREE: Record<string, string> = { yes: "Step-free access", limited: "Partly step-free", no: "Not step-free" };
+
 export function EventFacts({ event: e, ended, organizer }: { event: Ev; ended: boolean; organizer: React.ReactNode }) {
   const today = townToday();
   const startDay = e.starts.slice(0, 10);
@@ -69,6 +71,12 @@ export function EventFacts({ event: e, ended, organizer }: { event: Ev; ended: b
         {street && <span className="block text-base text-muted">{street}</span>}
         {venuePage && !!e.location_text && <span className="block text-base"><Link href={venuePage} className="link">{venue!.name}</Link></span>}
         {e.attendance_mode === "mixed" && <span className="block text-base">In person or online</span>}
+        {venue?.step_free && (
+          <span className="block text-base">
+            {STEP_FREE[venue.step_free]}
+            <span className="meta block">From {venue.kind === "business" ? "the business's listing" : "the town's list of places"}. Check with the organizer if you need to be sure.</span>
+          </span>
+        )}
       </Fact>
       <Fact icon="ticket" label="Cost">
         {e.is_free ? <span className={`${big} text-green-ink`}>Free</span>

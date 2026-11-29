@@ -47,12 +47,23 @@ def _breakdown(counter: Counter, people: dict) -> dict:
     return shown
 
 
+def _followers(db: Session, business_id: str) -> int | None:
+    """How many people with an open account follow this business: a total, never who, and none below MIN_PEOPLE.
+    Shown only to its owner, so it never becomes a public popularity score."""
+    who = {r.data.get("user_id") for r in db.scalars(select(Record).where(Record.collection == "follows"))
+           if r.data.get("target_kind") == "business" and r.data.get("target_id") == business_id}
+    open_accounts = {u.id for u in db.scalars(select(User).where(User.id.in_(who - {None})))
+                     if (u.account_status or "active") == "active"} if who else set()
+    return len(open_accounts) if len(open_accounts) >= MIN_PEOPLE else None
+
+
 def _report(period: dict | None, weeks: list, totals: dict, **groups: dict) -> dict:
     return {"period": period, "weeks": weeks, "totals": totals,
             **{k: groups.get(k, {}) for k in ("contacts", "how_found", "regions", "searches")},
             "min_people": MIN_PEOPLE, "count_step": STEP,
             "privacy": f"A figure shows only when at least {MIN_PEOPLE} people who agreed to be counted are behind it, "
-                       f"and is rounded down to a multiple of {STEP}. Smaller groups are added into 'Other', or left out."}
+                       f"and is rounded down to a multiple of {STEP}. Smaller groups are added into 'Other', or left out. "
+                       f"Followers are different: an exact total, shown from {MIN_PEOPLE} up."}
 
 
 @router.get("/owner/businesses")
@@ -67,8 +78,9 @@ def insights(business_id: str, user: User = Depends(require_signed_in), db: Sess
     town = db.get(Record, ("town", "town"))
     sample_ends = town.data.get("seed_anchor_date") if town else None
     rows = db.scalars(select(Activity).where(Activity.business_id == business_id)).all()
+    followers = _followers(db, business_id)
     if not rows:
-        return _report(None, [], {"views": None, "contact_clicks": None, "contact_rate": None}) | {"sample_ends": sample_ends}
+        return _report(None, [], {"views": None, "contact_clicks": None, "contact_rate": None}) | {"sample_ends": sample_ends, "followers": followers}
     # Thirteen whole weeks of calendar days, ending with the latest one that has a visit.
     last = max(datetime.fromisoformat(r.timestamp) for r in rows).date()
     first = last - timedelta(days=7 * WEEKS - 1)
@@ -124,7 +136,7 @@ def insights(business_id: str, user: User = Depends(require_signed_in), db: Sess
         {"views": shown_views, "contact_clicks": shown_clicks, "contact_rate": rate},
         contacts=_breakdown(contacts, people["contacts"]), how_found=_breakdown(found, people["found"]),
         regions=_breakdown(regions, people["regions"]), searches=_breakdown(terms, term_people),
-    ) | {"sample_ends": sample_ends}
+    ) | {"sample_ends": sample_ends, "followers": followers}
 
 
 class TrackIn(BaseModel):

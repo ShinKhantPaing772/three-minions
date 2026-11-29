@@ -7,7 +7,7 @@ import { serverApi } from "@/lib/api";
 import { pageMeta } from "@/lib/site";
 import type { Category } from "@/lib/types";
 
-type Town = { name: string; nickname?: string; summary?: string; population?: number };
+type Town = { name: string; nickname?: string; summary?: string; population?: number; nearby_places?: { name: string; kind?: string; drive_minutes?: number }[] };
 type Ev = { id: string; title: string; starts: string };
 type Post = { id: string; title: string; author: string; reply_count: number };
 
@@ -59,6 +59,11 @@ export default async function Home() {
             <Link href="/directory?open=1" className="link">See what&apos;s open now</Link>
             <Link href="/demo" className="link">Try the demo</Link>
           </p>
+          {!!town?.nearby_places?.length && (
+            <p className="rise meta" style={{ "--index": 5 } as React.CSSProperties}>
+              By car: {town.nearby_places.map((n) => `${n.name}${n.kind ? ` (${n.kind})` : ""}${n.drive_minutes ? ` ${n.drive_minutes} min` : ""}`).join(" · ")}
+            </p>
+          )}
         </div>
         <div className="rise hidden justify-self-end md:block" style={{ "--index": 2 } as React.CSSProperties}><MainStreet /></div>
       </section>
