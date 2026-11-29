@@ -7,6 +7,8 @@ export type Business = {
   owner_content?: { text?: string; edited?: string } | null; deals?: Deal[];
   claim_status: string; open_now: boolean | null; hours_group?: "open" | "unlisted" | "closed" | "gone"; schema_type?: string; last_updated?: string;
   today: { day: string; ranges: string[][]; note?: string | null; in_season: boolean };
+  /** When it closes or next opens, as town clock times (business page only). Null where the listing doesn't say. */
+  visit?: { closes: string | null; opens: string | null };
   sources?: { fields: string[]; source: string; as_of: string }[];
   hours_exceptions?: HoursException[] | null; seasonal?: { open_from: string; open_to: string } | null;
   social?: Record<string, string> | null; cuisine?: string[] | null; languages?: string[] | null; area_served?: string | null;
