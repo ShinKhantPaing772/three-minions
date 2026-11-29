@@ -307,6 +307,9 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
         p.status = "approved" if approve else "rejected"
         p.data = {**p.data, "status": p.status, "reviewed_by": admin.id, "decided": now_in_town().strftime("%Y-%m-%d"),
                   "rejection_reason": None if approve else reason}
+        if approve:
+            # The board is ordered by this, not by when the post was written.
+            p.data = {**p.data, "published": now_in_town().strftime("%Y-%m-%dT%H:%M:%S")}
         db.commit()
         return {"id": item_id, "status": p.status}
 

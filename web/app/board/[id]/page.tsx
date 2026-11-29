@@ -4,14 +4,17 @@ import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
 import { KindTag } from "@/components/KindTag";
+import { NotTownAlert } from "@/components/NotTownAlert";
 import { PostActions } from "@/components/PostActions";
 import { ReplyThread, type BoardReply } from "@/components/ReplyThread";
 import { serverApi, serverApiIfFound } from "@/lib/api";
+import { laterBoardDay } from "@/lib/board";
 import { dateTime } from "@/lib/format";
 import { clip, pageMeta } from "@/lib/site";
 
 type Full = { id: string; kind: string; status: string; title: string; body: string; author: string; created: string; neighbourhood?: string;
-  reaction_counts: Record<string, number>; replies: BoardReply[] };
+  reaction_counts: Record<string, number>; replies: BoardReply[];
+  published?: string | null; from_admin?: boolean };
 
 const load = (id: string) => serverApiIfFound<Full>(`/board/${id}`);
 
@@ -35,7 +38,8 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       <header className="space-y-3 border-b border-line pb-6">
         <Link href={`/board?kind=${p.kind}`} className="tap inline-block"><KindTag kind={p.kind} /></Link>
         <h1 className="page-title">{p.title}</h1>
-        <p className="meta capitalize">{p.author} · {dateTime(p.created)}{p.neighbourhood ? ` · ${p.neighbourhood.replace("-", " ")}` : ""}</p>
+        <p className="meta">{p.author} · {dateTime(p.created)}{p.neighbourhood && <> · <span className="capitalize">{p.neighbourhood.replace("-", " ")}</span></>}{laterBoardDay(p) && ` · on the board since ${dateTime(laterBoardDay(p)!)}`}</p>
+        {p.kind === "road_closure" && !p.from_admin && <NotTownAlert />}
       </header>
       <p className="lede whitespace-pre-line">{p.body}</p>
       <PostActions id={p.id} title={p.title} counts={p.reaction_counts} />
