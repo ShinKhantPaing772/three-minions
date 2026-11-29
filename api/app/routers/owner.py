@@ -9,26 +9,50 @@ from sqlalchemy.orm import Session
 
 from app.core.security import is_admin, is_verified_owner, optional_user, owned_business_ids, require_signed_in
 from app.db import get_db
-from app.models import Activity, Business, User
+from app.models import Activity, Business, Record, User
 from app.services.ratelimit import limit
 from app.services.tracking import log_event
 
 router = APIRouter(tags=["owner"])
-MIN_PEOPLE = 5  # any bucket smaller than this is folded into "Other" or hidden
+# A figure is published only when at least this many different people who agreed to be counted are behind
+# it, and then rounded down to a multiple of STEP. Visits aren't people: one person can make many. The
+# rounding makes it much harder to work out a hidden figure from the totals around it.
+MIN_PEOPLE = 5
+STEP = 5
 WEEKS = 13
+OTHER = "Other (small groups)"
 EVENTS = {"search", "page_view", "contact_click", "share"}
 
 
-def _suppress(counter: Counter, people: dict) -> dict:
-    shown, other = {}, 0
-    for k, n in counter.most_common():
-        if len(people.get(k, ())) >= MIN_PEOPLE:
-            shown[k] = n
+def _published(count: int, people: set) -> int | None:
+    """The count as an owner may see it, or None if too few people are behind it."""
+    return count - count % STEP if len(people) >= MIN_PEOPLE and count >= MIN_PEOPLE else None
+
+
+def _breakdown(counter: Counter, people: dict) -> dict:
+    """Each group that may show. The rest are added together and shown only if, between them, they pass the
+    same test. A visit without consent adds to a count, but never counts as a person."""
+    shown, rest, rest_people = {}, 0, set()
+    for k, n in counter.items():
+        value = _published(n, people.get(k, set()))
+        if value is None:
+            rest += n
+            rest_people |= people.get(k, set())
         else:
-            other += n
-    if other:
-        shown["Other (small groups)"] = other
+            shown[k] = value
+    # Ordered by what's published, then by name, so the order says nothing about the exact counts.
+    shown = dict(sorted(shown.items(), key=lambda kv: (-kv[1], kv[0])))
+    if (other := _published(rest, rest_people)) is not None:
+        shown[OTHER] = other
     return shown
+
+
+def _report(period: dict | None, weeks: list, totals: dict, **groups: dict) -> dict:
+    return {"period": period, "weeks": weeks, "totals": totals,
+            **{k: groups.get(k, {}) for k in ("contacts", "how_found", "regions", "searches")},
+            "min_people": MIN_PEOPLE, "count_step": STEP,
+            "privacy": f"A figure shows only when at least {MIN_PEOPLE} people who agreed to be counted are behind it, "
+                       f"and is rounded down to a multiple of {STEP}. Smaller groups are added into 'Other', or left out."}
 
 
 @router.get("/owner/businesses")
@@ -40,54 +64,67 @@ def my_businesses(user: User = Depends(require_signed_in), db: Session = Depends
 def insights(business_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
     if not (is_verified_owner(db, user, business_id) or is_admin(user)):
         raise HTTPException(403, "Only the verified owner can see this business's insights")
+    town = db.get(Record, ("town", "town"))
+    sample_ends = town.data.get("seed_anchor_date") if town else None
     rows = db.scalars(select(Activity).where(Activity.business_id == business_id)).all()
     if not rows:
-        return {"weeks": [], "totals": {}, "contacts": {}, "how_found": {}, "regions": {}, "searches": {}}
-    end = max(datetime.fromisoformat(r.timestamp) for r in rows)
-    start = end - timedelta(weeks=WEEKS)
-    weekly = [{"views": 0, "contacts": 0} for _ in range(WEEKS)]
+        return _report(None, [], {"views": None, "contact_clicks": None, "contact_rate": None}) | {"sample_ends": sample_ends}
+    # Thirteen whole weeks of calendar days, ending with the latest one that has a visit.
+    last = max(datetime.fromisoformat(r.timestamp) for r in rows).date()
+    first = last - timedelta(days=7 * WEEKS - 1)
+    weekly, week_people = Counter(), defaultdict(set)
     contacts, found, regions = Counter(), Counter(), Counter()
     people: dict[str, dict] = {"contacts": defaultdict(set), "found": defaultdict(set), "regions": defaultdict(set)}
-    sessions = set()
+    viewers, contactors, sessions = set(), set(), set()
+    views = clicks = 0
+
+    def count(counter: Counter, group: str, key: str, who: str | None):
+        counter[key] += 1
+        if who:
+            people[group][key].add(who)
+
     for r in rows:
-        ts = datetime.fromisoformat(r.timestamp)
-        if ts < start:
+        day = datetime.fromisoformat(r.timestamp).date()
+        if day < first:
             continue
-        w = min(WEEKS - 1, (ts - start).days // 7)
-        who = r.visitor_id or f"anon{r.id}"
+        w = (day - first).days // 7
+        who = r.visitor_id or None  # only kept with consent
         if r.event == "page_view":
-            weekly[w]["views"] += 1
+            views += 1
+            weekly[w] += 1
+            if who:
+                viewers.add(who)
+                week_people[w].add(who)
             if r.referrer:
-                found[r.referrer] += 1
-                people["found"][r.referrer].add(who)
+                count(found, "found", r.referrer, who)
             if r.visitor_region:
-                regions[r.visitor_region] += 1
-                people["regions"][r.visitor_region].add(who)
+                count(regions, "regions", r.visitor_region, who)
             if r.session_id:
                 sessions.add(r.session_id)
         elif r.event == "contact_click":
-            weekly[w]["contacts"] += 1
-            contacts[r.action or "other"] += 1
-            people["contacts"][r.action or "other"].add(who)
+            clicks += 1
+            if who:
+                contactors.add(who)
+            count(contacts, "contacts", r.action or "other", who)
     # what people searched in the same visit before opening this page
     terms, term_people = Counter(), defaultdict(set)
     if sessions:
         for s in db.scalars(select(Activity).where(Activity.event == "search", Activity.session_id.in_(sessions))).all():
             if s.query:
                 terms[s.query] += 1
-                term_people[s.query].add(s.visitor_id)
-    views = sum(w["views"] for w in weekly)
-    clicks = sum(w["contacts"] for w in weekly)
-    return {
-        "period": {"from": start.date().isoformat(), "to": end.date().isoformat()},
-        "weeks": weekly,
-        "totals": {"views": views, "contact_clicks": clicks, "contact_rate": round(clicks / views, 2) if views else 0},
-        "contacts": _suppress(contacts, people["contacts"]),
-        "how_found": _suppress(found, people["found"]),
-        "regions": _suppress(regions, people["regions"]),
-        "searches": _suppress(terms, term_people),
-        "privacy": f"Counts only. Groups smaller than {MIN_PEOPLE} people are folded into 'Other'.",
-    }
+                if s.visitor_id:
+                    term_people[s.query].add(s.visitor_id)
+    shown_views, shown_clicks = _published(views, viewers), _published(clicks, contactors)
+    # From the published figures only: a rate from the exact ones would give them away.
+    rate = round(shown_clicks / shown_views, 2) if shown_views and shown_clicks is not None else None
+    return _report(
+        {"from": first.isoformat(), "to": last.isoformat()},
+        [{"from": (first + timedelta(weeks=i)).isoformat(), "to": (first + timedelta(weeks=i, days=6)).isoformat(),
+          "views": _published(weekly[i], week_people[i])} for i in range(WEEKS)],
+        {"views": shown_views, "contact_clicks": shown_clicks, "contact_rate": rate},
+        contacts=_breakdown(contacts, people["contacts"]), how_found=_breakdown(found, people["found"]),
+        regions=_breakdown(regions, people["regions"]), searches=_breakdown(terms, term_people),
+    ) | {"sample_ends": sample_ends}
 
 
 class TrackIn(BaseModel):
