@@ -11,6 +11,8 @@ export type Ev = {
   venue: Venue; organizer: Ref;
   /** On an event's own page: who's performing, where they have something public to show. */
   performers?: { kind: string; id: string; name: string }[];
+  /** How many residents said they're going or interested. Totals only. */
+  rsvps?: { going: number; interested: number };
 };
 export type Change = { at: string; what: string; source: string; changed: string[]; earlier: Record<string, string | null> };
 /** What the API returns for a shared link to a hidden event: why it's gone, and nothing else. */

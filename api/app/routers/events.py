@@ -75,17 +75,41 @@ def _all(db: Session) -> list[dict]:
     return [r.data for r in db.scalars(select(Record).where(Record.collection == "events")).all()]
 
 
+# ---- Who's going: totals only --------------------------------------------
+# Residents can say they're going or interested. Pages show how many, never who: not even the
+# names the seed lets people show. Booking a place stays with the organizer's own RSVP link.
+
+RSVP_KINDS = ("going", "interested")
+
+
+def _rsvp_rows(db: Session) -> list[Record]:
+    return list(db.scalars(select(Record).where(Record.collection == "rsvps")))
+
+
+def _rsvp_counts(db: Session) -> dict[str, dict]:
+    counts: dict[str, dict] = {}
+    for r in _rsvp_rows(db):
+        if (status := r.data.get("status")) in RSVP_KINDS:
+            counts.setdefault(r.data.get("event_id"), dict.fromkeys(RSVP_KINDS, 0))[status] += 1
+    return counts
+
+
+def _counts_for(counts: dict, event_id: str) -> dict:
+    return counts.get(event_id) or dict.fromkeys(RSVP_KINDS, 0)
+
+
 @router.get("/events")
 def events(include_past: bool = False, db: Session = Depends(get_db)):
     now = now_in_town()
     names = _names(db)
+    counts = _rsvp_counts(db)
     out = []
     for e in _all(db):
         if not _public(e):
             continue
         current, ahead = _dated(e, now)
         if ahead or include_past:
-            out.append(_event_out(current, names) | {"dates": current["dates"]})
+            out.append(_event_out(current, names) | {"dates": current["dates"], "rsvps": _counts_for(counts, e["id"])})
     return sorted(out, key=lambda e: datetime.fromisoformat(e["starts"]))
 
 
@@ -150,7 +174,65 @@ def event(event_id: str, db: Session = Depends(get_db)):
                for h in r.data.get("history") or []]
     current, _ = _dated(r.data, now_in_town())
     return _event_out(current, names) | {"dates": current["dates"], "history": history,
-                                        "performers": _performers(db, names, r.data.get("performers"))}
+                                         "rsvps": _counts_for(_rsvp_counts(db), event_id),
+                                         "performers": _performers(db, names, r.data.get("performers"))}
+
+
+def _rsvp_event(db: Session, event_id: str) -> dict:
+    r = db.get(Record, ("events", event_id))
+    if r is None or not _public(r.data):
+        raise HTTPException(404, "No event with that id")
+    return r.data
+
+
+def _mine(db: Session, user: User, event_id: str) -> Record | None:
+    return next((r for r in _rsvp_rows(db) if r.data.get("event_id") == event_id and r.data.get("user_id") == user.id), None)
+
+
+@router.get("/events/{event_id}/rsvp")
+def my_rsvp(event_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """Only the signed-in person's own answer. Nobody can see anyone else's."""
+    _rsvp_event(db, event_id)
+    mine = _mine(db, user, event_id)
+    status = mine.data.get("status") if mine else None
+    return {"status": status if status in RSVP_KINDS else None, "counts": _counts_for(_rsvp_counts(db), event_id)}
+
+
+class RsvpIn(BaseModel):
+    status: str = Field(pattern="^(going|interested)$")
+
+
+@router.put("/events/{event_id}/rsvp")
+def set_rsvp(event_id: str, body: RsvpIn, request: Request,
+             user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    e = _rsvp_event(db, event_id)
+    if e.get("event_status") in ("cancelled", "postponed"):
+        raise HTTPException(409, "This event is cancelled or postponed, so it isn't taking answers")
+    _, ahead = _dated(e, now_in_town())
+    if not ahead:
+        raise HTTPException(409, "This event has already happened")
+    limit(request, "rsvp", 60, 3600)
+    mine = _mine(db, user, event_id)
+    stamp = now_in_town().strftime("%Y-%m-%d")
+    if mine is None:
+        rid = f"rsvp_{secrets.token_hex(5)}"
+        # Never shown with a name here, whatever the seed's show_my_name says for older answers.
+        db.add(Record(collection="rsvps", id=rid, data={"user_id": user.id, "event_id": event_id, "status": body.status,
+                                                         "show_my_name": False, "created": stamp}))
+    else:
+        mine.data = {**mine.data, "status": body.status, "updated": stamp}
+    db.commit()
+    return {"status": body.status, "counts": _counts_for(_rsvp_counts(db), event_id)}
+
+
+@router.delete("/events/{event_id}/rsvp")
+def clear_rsvp(event_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """Take your answer back. It's kept as cancelled, as the seed does, and no longer counted."""
+    _rsvp_event(db, event_id)
+    if (mine := _mine(db, user, event_id)) is not None:
+        mine.data = {**mine.data, "status": "cancelled", "updated": now_in_town().strftime("%Y-%m-%d")}
+        db.commit()
+    return {"status": None, "counts": _counts_for(_rsvp_counts(db), event_id)}
 
 
 # ---- Organizers ----------------------------------------------------------

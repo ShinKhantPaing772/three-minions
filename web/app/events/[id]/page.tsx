@@ -6,6 +6,7 @@ import { BackLink } from "@/components/BackLink";
 import { EventComments } from "@/components/EventComments";
 import { EventFacts, EventOffers } from "@/components/EventFacts";
 import { EventManage } from "@/components/EventManage";
+import { EventRsvp } from "@/components/EventRsvp";
 import { ReportEvent } from "@/components/ReportEvent";
 import { Icon } from "@/components/Icon";
 import { ShareButton } from "@/components/ShareButton";
@@ -120,6 +121,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           {e.online_url && <a href={e.online_url} rel="noopener" className="btn btn-secondary"><Icon name="globe" />Join online</a>}
         </div>
       )}
+
+      <EventRsvp id={e.id} counts={e.rsvps ?? { going: 0, interested: 0 }} open={!off} ended={ended} organizerRsvp={!!e.rsvp_url} />
 
       {e.description && (
         <section className="space-y-2">

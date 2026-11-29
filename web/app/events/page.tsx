@@ -40,6 +40,7 @@ function Row({ l, today, bounded }: { l: Listing; today: string; bounded: boolea
           {thisWeek && <span className="tag tag-blue">{l.day === today ? "Today" : "This week"}</span>}
           {STATUS[e.event_status] && <span className={`tag ${e.event_status === "cancelled" ? "tag-red" : "tag-yellow"}`}>{STATUS[e.event_status]}</span>}
           {e.is_free && <span className="tag tag-green">Free</span>}
+          {!!e.rsvps?.going && <span className="meta">{e.rsvps.going} going</span>}
           {series && <span className="meta">{series.rule}{bounded && l.more ? ` · ${l.more} more ${l.more === 1 ? "date" : "dates"} in this range` : ""}</span>}
         </p>
       </div>
