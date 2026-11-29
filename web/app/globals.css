@@ -110,11 +110,12 @@
   .creator-music { --kind-wash: var(--color-teal-wash); --kind-ink: var(--color-teal-ink); }
   .creator-words { --kind-wash: var(--color-blue-wash); --kind-ink: var(--color-blue-ink); }
   .creator-other { --kind-wash: var(--color-slate-wash); --kind-ink: var(--color-slate-ink); }
-  /* One colour for each card of the owner's figures. */
+  /* One colour for each card of figures, on the owner's page and a town need's page. */
   .tone-blue { --kind-wash: var(--color-blue-wash); --kind-ink: var(--color-blue-ink); }
   .tone-green { --kind-wash: var(--color-green-wash); --kind-ink: var(--color-green-ink); }
   .tone-purple { --kind-wash: var(--color-purple-wash); --kind-ink: var(--color-purple-ink); }
   .tone-teal { --kind-wash: var(--color-teal-wash); --kind-ink: var(--color-teal-ink); }
+  .tone-brown { --kind-wash: var(--color-brown-wash); --kind-ink: var(--color-brown-ink); }
   /* A business page's groups of amenities, and its owner's types of update. */
   .know-access, .update-announcement { --kind-wash: var(--color-blue-wash); --kind-ink: var(--color-blue-ink); }
   .know-comfort, .update-hiring { --kind-wash: var(--color-purple-wash); --kind-ink: var(--color-purple-ink); }
