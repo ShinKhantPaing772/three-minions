@@ -81,6 +81,11 @@
   .hours-closed { --kind-wash: var(--color-slate-wash); --kind-ink: var(--color-slate-ink); }
   .hours-gone { --kind-wash: var(--color-red-wash); --kind-ink: var(--color-red-ink); }
   .hours-open.hours-tag { background: var(--color-green-ink); border-color: var(--color-green-ink); color: #fff; }
+  /* News outlets, by kind. Red and yellow are left out, as they read as warnings. */
+  .source-radio { --kind-wash: var(--color-purple-wash); --kind-ink: var(--color-purple-ink); }
+  .source-paper { --kind-wash: var(--color-blue-wash); --kind-ink: var(--color-blue-ink); }
+  .source-web { --kind-wash: var(--color-green-wash); --kind-ink: var(--color-green-ink); }
+  .source-other { --kind-wash: var(--color-slate-wash); --kind-ink: var(--color-slate-ink); }
   /* On a filter, the type's drawing wears its colour, so the row doubles as a key. */
   .kind-filter .kind-icon { color: var(--kind-ink); }
   .kind-filter.chip-on, .kind-filter.chip-on:hover { background: var(--kind-wash); border-color: var(--kind-ink); color: var(--kind-ink); font-weight: 600; }
