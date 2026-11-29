@@ -138,10 +138,10 @@ export function SiteHeader() {
             reaches every link with Tab, and each one scrolls into view. */}
         {bar && (
           <div ref={track} aria-hidden="true" onPointerDown={(e) => dragFrom(e, true)}
-            className="group/bar relative mb-1 hidden h-3 cursor-pointer touch-none select-none md:block">
-            <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-line" />
+            className="group/bar relative mb-1 hidden h-2 cursor-pointer touch-none select-none md:block">
+            <div className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-line" />
             <div onPointerDown={(e) => { e.stopPropagation(); dragFrom(e, false); }}
-              className="absolute top-1/2 h-1.5 -translate-y-1/2 cursor-grab rounded-full bg-edge transition-colors hover:bg-muted active:cursor-grabbing active:bg-ink group-hover/bar:h-2"
+              className="absolute top-1/2 h-[3px] -translate-y-1/2 cursor-grab rounded-full bg-edge transition-colors hover:bg-muted active:cursor-grabbing active:bg-ink group-hover/bar:h-1"
               style={{ left: `${bar.at * 100}%`, width: `${bar.size * 100}%` }} />
           </div>
         )}
