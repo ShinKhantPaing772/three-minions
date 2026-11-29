@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 
 import { IconAction } from "./IconAction";
+import { Reactions, ReactionsProvider } from "./Reactions";
 import { ReportReply } from "./PostActions";
 import { useSession } from "./useSession";
 
@@ -19,6 +20,8 @@ export type BoardReply = {
   parent_reply_id?: string | null;
   depth?: number;
   deleted?: boolean;
+  /** Thanks and Helpful totals. */
+  reactions?: Record<string, number> | null;
 };
 
 const WASHES = ["bg-blue-wash text-blue-ink", "bg-green-wash text-green-ink", "bg-yellow-wash text-yellow-ink"];
@@ -63,6 +66,7 @@ export function ReplyThread({ postId, replies }: { postId: string; replies: Boar
   }
 
   return (
+    <ReactionsProvider targetKind="reply" ids={replies.filter((r) => !r.deleted).map((r) => r.id)}>
     <ul className="space-y-4 pt-2">
       {threads(replies).map(({ reply, answers }) => (
         // One card for each conversation: a reply and the answers to it.
@@ -80,6 +84,7 @@ export function ReplyThread({ postId, replies }: { postId: string; replies: Boar
         </li>
       ))}
     </ul>
+    </ReactionsProvider>
   );
 }
 
@@ -166,6 +171,7 @@ function LiveReply({ postId, reply, mine, signedIn, answer = false }: ItemProps)
         )}
       </div>
       {mode !== "edit" && <p className="mt-1.5 whitespace-pre-line break-words text-[1.0625rem] leading-relaxed text-ink">{shown.text}</p>}
+      {mode !== "edit" && <Reactions targetKind="reply" id={reply.id} counts={reply.reactions} own={mine} />}
       <div ref={setReportSlot} className="[&_button]:text-left" />
       {mode === "delete" && (
         <div role="group" aria-label="Confirm delete" className="mt-2 flex flex-wrap items-center gap-2">

@@ -44,7 +44,7 @@ def test_owner_updates_drop_expired_ones_and_the_author(client, monkeypatch):
     assert {u["id"] for u in shown} == {u["id"] for u in mine if not u.get("expires") or u["expires"] >= "2026-11-28"}
     assert lapsed["id"] not in {u["id"] for u in shown}
     assert [u["created"] for u in shown] == sorted((u["created"] for u in shown), reverse=True)
-    assert all(set(u) == {"id", "kind", "created", "expires", "text", "url"} for u in shown)
+    assert all(set(u) == {"id", "kind", "created", "expires", "text", "url", "reactions"} for u in shown)
     assert page["hours_updates"] == []
 
 

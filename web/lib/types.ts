@@ -23,7 +23,7 @@ export type Business = {
 };
 export type HoursException = { date: string; closed?: boolean; hours?: string[][] | null; note?: string | null };
 export type Deal = { text: string; url?: string | null; starts?: string | null; ends?: string | null };
-export type OwnerUpdate = { id: string; kind: string; created: string; expires?: string | null; text: string; url?: string | null };
+export type OwnerUpdate = { id: string; kind: string; created: string; expires?: string | null; text: string; url?: string | null; reactions?: Record<string, number> };
 export type Category = { id: string; name: string; count: number };
 export type Notice = { id: string; kind: string; severity: string; issued: string; expires?: string | null; resolved?: string | null;
   street?: string | null; neighbourhood?: string | null; text: string; source: string; edited?: string | null; starts?: string | null;
