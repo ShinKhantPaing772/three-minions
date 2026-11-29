@@ -31,6 +31,9 @@ export function SiteHeader() {
   const nav = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  // The handle under the row, as fractions of its track: how wide it is and where it starts. Null when everything fits.
+  const [bar, setBar] = useState<{ size: number; at: number } | null>(null);
+  const track = useRef<HTMLDivElement>(null);
 
   const links = [
     ...NAV,
@@ -47,13 +50,41 @@ export function SiteHeader() {
     const mark = () => {
       const more = [el.scrollLeft > 4 && "left", el.scrollLeft + el.clientWidth < el.scrollWidth - 4 && "right"].filter(Boolean).join(" ");
       if (more) el.dataset.more = more; else delete el.dataset.more;
+      const overflow = el.scrollWidth - el.clientWidth;
+      setBar(overflow > 4 ? { size: el.clientWidth / el.scrollWidth, at: el.scrollLeft / el.scrollWidth } : null);
+    };
+    // A mouse wheel moves the row sideways while the pointer is over it, so nobody has to find a sideways scroll.
+    const wheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const before = el.scrollLeft;
+      el.scrollLeft += e.deltaY;
+      if (el.scrollLeft !== before) e.preventDefault(); // at either end, let the page scroll as usual
     };
     mark();
     el.addEventListener("scroll", mark, { passive: true });
+    el.addEventListener("wheel", wheel, { passive: false });
     const watch = new ResizeObserver(mark);
     watch.observe(el);
-    return () => { el.removeEventListener("scroll", mark); watch.disconnect(); };
+    return () => { el.removeEventListener("scroll", mark); el.removeEventListener("wheel", wheel); watch.disconnect(); };
   }, [session]);
+
+  /** Dragging the handle moves the row; clicking the track jumps there. */
+  const dragFrom = (e: React.PointerEvent<HTMLDivElement>, jump: boolean) => {
+    const el = nav.current, t = track.current;
+    if (!el || !t || !bar) return;
+    e.preventDefault();
+    const box = t.getBoundingClientRect();
+    const perPixel = el.scrollWidth / box.width;
+    if (jump) el.scrollLeft = (e.clientX - box.left) * perPixel - el.clientWidth / 2;
+    const startX = e.clientX, startLeft = el.scrollLeft;
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => { el.scrollLeft = startLeft + (m.clientX - startX) * perPixel; };
+    const up = () => { target.removeEventListener("pointermove", move); target.removeEventListener("pointerup", up); target.removeEventListener("pointercancel", up); };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+    target.addEventListener("pointercancel", up);
+  };
   // The current page's item is scrolled into view, so the row shows where you are.
   useEffect(() => {
     const here = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -103,6 +134,17 @@ export function SiteHeader() {
             </Link>
           ))}
         </nav>
+        {/* When the links don't all fit: a slim bar to drag the row along. Mouse only; the keyboard
+            reaches every link with Tab, and each one scrolls into view. */}
+        {bar && (
+          <div ref={track} aria-hidden="true" onPointerDown={(e) => dragFrom(e, true)}
+            className="group/bar relative mb-1 hidden h-3 cursor-pointer touch-none select-none md:block">
+            <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-line" />
+            <div onPointerDown={(e) => { e.stopPropagation(); dragFrom(e, false); }}
+              className="absolute top-1/2 h-1.5 -translate-y-1/2 cursor-grab rounded-full bg-edge transition-colors hover:bg-muted active:cursor-grabbing active:bg-ink group-hover/bar:h-2"
+              style={{ left: `${bar.at * 100}%`, width: `${bar.size * 100}%` }} />
+          </div>
+        )}
       </div>
       {menuOpen && <SideMenu links={links} path={path} signedInAs={session?.user.display_name ?? null} onSignOut={signOut}
         onClose={() => { setMenuOpen(false); menuButton.current?.focus(); }} />}
