@@ -17,6 +17,7 @@ from app.models import Business, BusinessRole, Record, User
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
 from app.services.wordfilter import check_clean
+from app.routers.reactions import counts_for as reaction_counts
 
 router = APIRouter(tags=["shoutouts"])
 
@@ -43,8 +44,9 @@ def list_shoutouts(business_id: str, db: Session = Depends(get_db)):
                   key=lambda r: (r.data.get("created") or "", r.id), reverse=True)
     names = {u.id: u.display_name for u in db.scalars(select(User).where(
         User.id.in_({r.data.get("author_user_id") for r in rows if r.data.get("author_user_id")}))).all()}
+    totals = reaction_counts(db, "shoutout", [r.id for r in rows])
     return {"items": [{"id": r.id, "text": r.data.get("text"), "created": r.data.get("created"),
-                       "author": names.get(r.data.get("author_user_id"), "A neighbour")} for r in rows],
+                       "author": names.get(r.data.get("author_user_id"), "A neighbour"), "reactions": totals[r.id]} for r in rows],
             "count": len(rows)}
 
 

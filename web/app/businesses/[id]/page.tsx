@@ -7,6 +7,7 @@ import { BusinessEditProvider, EditableAmenities, EditableContact, EditableHours
 import { Icon } from "@/components/Icon";
 import { AMENITIES, notOffered, offered } from "@/lib/amenities";
 import { OpenBadge } from "@/components/OpenBadge";
+import { Reactions, ReactionsProvider } from "@/components/Reactions";
 import { ShoutoutForm } from "@/components/ShoutoutForm";
 import { Track } from "@/components/Track";
 import { TownMap } from "@/components/TownMap";
@@ -23,7 +24,7 @@ const DAYS: [string, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed",
 const UPDATE_KINDS: Record<string, string> = { announcement: "Announcement", new_in: "New in", hiring: "Hiring", event: "Event", hours_change: "Hours change" };
 const postedOn = (u: OwnerUpdate) => dateTime(u.created.slice(0, 10));
 
-type Shoutout = { id: string; text: string; created: string; author: string };
+type Shoutout = { id: string; text: string; created: string; author: string; reactions?: Record<string, number> };
 const SHOWN_SHOUTOUTS = 4;
 
 async function load(id: string) {
@@ -36,6 +37,7 @@ function ShoutoutItem({ s }: { s: Shoutout }) {
     <li className="space-y-1 py-3 first:pt-0 last:pb-0">
       <p className="text-ink">&ldquo;{s.text}&rdquo;</p>
       <p className="meta">{s.author}, {dateTime(s.created.slice(0, 10))}</p>
+      <Reactions targetKind="shoutout" id={s.id} counts={s.reactions} />
     </li>
   );
 }
@@ -50,7 +52,7 @@ function Shoutouts({ b, items }: { b: Business; items: Shoutout[] }) {
         <span className="meta mt-1 block">Each one is checked by an admin. Not ratings: nothing here is scored or ranked.</span>
       </div>
       {items.length ? (
-        <>
+        <ReactionsProvider targetKind="shoutout" ids={items.map((s) => s.id)}>
           <ul className="divide-y divide-line">{first.map((s) => <ShoutoutItem key={s.id} s={s} />)}</ul>
           {rest.length > 0 && (
             <details className="group">
@@ -58,7 +60,7 @@ function Shoutouts({ b, items }: { b: Business; items: Shoutout[] }) {
               <ul className="mt-3 divide-y divide-line border-t border-line pt-3">{rest.map((s) => <ShoutoutItem key={s.id} s={s} />)}</ul>
             </details>
           )}
-        </>
+        </ReactionsProvider>
       ) : <p className="text-muted">No shoutouts yet.</p>}
       {b.status !== "closed" && <ShoutoutForm businessId={b.id} name={b.name} />}
     </section>
@@ -253,15 +255,18 @@ function Updates({ updates }: { updates: OwnerUpdate[] }) {
         <h2 className="section-title">Updates from the owner</h2>
         <span className="meta mt-1 block">Posted by the verified owner</span>
       </div>
+      <ReactionsProvider targetKind="business_update" ids={updates.map((u) => u.id)}>
       <ul className="divide-y divide-line">
         {updates.map((u) => (
           <li key={u.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
             <p className="meta"><span className="tag tag-plain mr-2">{UPDATE_KINDS[u.kind] ?? u.kind}</span>{postedOn(u)}</p>
             <p>{u.text}</p>
             {u.url && <a href={u.url} rel="noopener" className="link">More from the owner</a>}
+            <Reactions targetKind="business_update" id={u.id} counts={u.reactions} />
           </li>
         ))}
       </ul>
+      </ReactionsProvider>
     </section>
   );
 }

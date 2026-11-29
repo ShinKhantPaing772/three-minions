@@ -13,6 +13,8 @@ from app.services.hours import now_in_town
 from app.services.ratelimit import limit
 from app.services.wordfilter import check_clean
 
+from app.routers.reactions import counts_for as reaction_counts
+
 router = APIRouter(prefix="/board", tags=["board"])
 KINDS = {"general", "lost_found", "event", "looking_for", "help_offered", "road_closure"}
 REACTIONS = {"thanks", "helpful", "me_too"}
@@ -91,6 +93,9 @@ def get_post(post_id: str, viewer: User | None = Depends(optional_user), db: Ses
                              *({"id": r.id, "parent_reply_id": None, "depth": 1, "author": None, "text": None,
                                 "created": r.data.get("created"), "edited": None, "deleted": True} for r in gone)],
                             key=lambda r: r["created"] or "")
+    totals = reaction_counts(db, "reply", [r.id for r in replies])
+    for r in out["replies"]:
+        r["reactions"] = totals.get(r["id"]) if not r["deleted"] else None
     return out
 
 

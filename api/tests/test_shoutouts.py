@@ -13,7 +13,7 @@ def test_public_list_shows_approved_only_and_no_account_ids(client):
     body = client.get(URL.format("thistle-and-thorn")).json()
     assert body["count"] == len(body["items"]) > 0
     for s in body["items"]:
-        assert set(s) == {"id", "text", "created", "author"}
+        assert set(s) == {"id", "text", "created", "author", "reactions"}
     # A pending seed shoutout (so_013) isn't public.
     assert all(s["id"] != "so_013" for s in client.get(URL.format("brubacher-cheese")).json()["items"])
 

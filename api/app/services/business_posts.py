@@ -45,6 +45,12 @@ def page_updates(updates: list[dict], data: dict, today: str) -> dict:
 
 
 def owner_posts(db: Session, business_id: str, data: dict, today: str | None = None) -> dict:
+    from app.routers.reactions import counts_for  # here, so the router and this service don't import each other at load
+
     rows = db.scalars(select(Record).where(Record.collection == "business_updates")).all()
     mine = [r.data for r in rows if r.data.get("business_id") == business_id]
-    return page_updates(mine, data, today or town_today())
+    out = page_updates(mine, data, today or town_today())
+    totals = counts_for(db, "business_update", [u["id"] for u in out["updates"]])
+    for u in out["updates"]:
+        u["reactions"] = totals[u["id"]]
+    return out
