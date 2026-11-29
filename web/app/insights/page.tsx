@@ -17,7 +17,7 @@ export const metadata: Metadata = pageMeta({
 export default async function Insights() {
   const r = await serverApi<Gaps>("/insights/gaps");
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="space-y-8">
       <PageHeader title="What Fergie is looking for">
         <p>Things people search for on this site where most searches find nothing. Thinking of opening a business? Start here.</p>
         {r.gaps.length > 0 && (

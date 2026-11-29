@@ -87,7 +87,7 @@ export default async function Artist({ params }: { params: Promise<{ id: string 
   if (!c) notFound();
   const of = family(c.discipline);
   return (
-    <article className="mx-auto max-w-3xl space-y-8">
+    <article className="space-y-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(c)).replace(/</g, "\\u003c") }} />
       <BackLink href="/artists">All local artists</BackLink>
       <header className="space-y-3 border-b border-line pb-6">

@@ -19,7 +19,7 @@ function Overview() {
   const of = (kind: string) => items.filter((i) => i.kind === kind);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="space-y-8">
       <PageHeader eyebrow="Admin" title="Review queue">
         <p>{items.length ? `${items.length} ${items.length === 1 ? "thing is" : "things are"} waiting. Choose a section to work through.` : "Nothing waiting. Nice work."}</p>
         {late > 0 && <p><span className="tag tag-yellow mr-2">{late} overdue</span><span className="text-base">Waiting more than {target} days.</span></p>}

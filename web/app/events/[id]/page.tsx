@@ -76,7 +76,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const business = e.organizer?.kind === "business" ? `/businesses/${e.organizer.id}` : null;
 
   return (
-    <article className="roomy mx-auto max-w-3xl space-y-8">
+    <article className="roomy space-y-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(e)).replace(/</g, "\\u003c") }} />
       <BackLink href="/events">All events</BackLink>
       <header className="space-y-3 border-b border-line pb-6">
@@ -127,7 +127,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       {e.description && (
         <section className="space-y-2">
           <h2 className="section-title">About this event</h2>
-          <p className="whitespace-pre-line text-lg leading-relaxed">{e.description}</p>
+          <p className="max-w-3xl whitespace-pre-line text-lg leading-relaxed">{e.description}</p>
         </section>
       )}
 

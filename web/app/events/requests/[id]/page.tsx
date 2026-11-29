@@ -49,7 +49,7 @@ export default function EditRequest() {
   if (!data) return <p className="meta text-center" role="status">Loading…</p>;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8">
+    <div className="space-y-8">
       <BackLink href="/requests">My requests</BackLink>
       <PageHeader title={data.suggested ? "Change your suggestion" : TITLE[data.action]}>
         <p className="text-sm">Nothing is public yet. You can change this as often as you like until an admin decides, and they&apos;ll review the latest version.

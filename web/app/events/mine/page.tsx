@@ -28,7 +28,7 @@ export default function MyEvents() {
   if (!ready) return null;
   if (!session) return <p className="empty mx-auto max-w-md text-center"><Link href="/login" className="link">Sign in</Link> to see your events.</p>;
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="space-y-8">
       <PageHeader title="My events" action={<div className="flex flex-wrap gap-2"><Link href="/requests" className="btn btn-secondary">My requests</Link><Link href="/events/new" className="btn btn-primary">Add event</Link></div>}>
         <p className="text-sm">{admin ? "Events added or changed on this site, including hidden ones. Open any other event to manage it." : "Events organized by your businesses and groups. New ones waiting for review are in My requests."}</p>
       </PageHeader>

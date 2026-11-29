@@ -50,7 +50,7 @@ function Owner() {
   if (!mine) return <p className="meta">Loading…</p>;
   if (!mine.length) return <p className="empty">You don&apos;t have a verified business yet. Find yours in the <Link href="/directory" className="link">directory</Link> and claim it.</p>;
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="space-y-8">
       <div className="rise flex flex-wrap items-center gap-4 border-b border-line pb-8">
         <h1 className="page-title w-full">Your business this season</h1>
         {mine.length > 1 && (

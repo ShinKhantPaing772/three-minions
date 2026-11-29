@@ -33,7 +33,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   const alike = await serverApi<{ items: { id: string; title: string }[] }>(`/board?kind=${encodeURIComponent(p.kind)}&limit=4`).catch(() => null);
   const more = alike?.items.filter((x) => x.id !== p.id).slice(0, 3) ?? [];
   return (
-    <article className="mx-auto max-w-2xl space-y-8">
+    <article className="space-y-8">
       <BackLink href="/board">Community board</BackLink>
       <header className="space-y-3 border-b border-line pb-6">
         <Link href={`/board?kind=${p.kind}`} className="tap inline-block"><KindTag kind={p.kind} /></Link>

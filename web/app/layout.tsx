@@ -32,6 +32,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-ink focus:px-4 focus:py-2 focus:text-white">Skip to content</a>
         <NoticeBanner />
         <SiteHeader />
+        {/* The one page width, the same as the header's. Pages fill it, so their edges line up with each
+            other: limit a form or a long run of text inside a page, not the page itself. */}
         <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 sm:py-16">{children}</main>
         <SiteFooter />
         <ConsentBanner />

@@ -13,7 +13,7 @@ export const metadata: Metadata = pageMeta({
 
 export default function Privacy() {
   return (
-    <div className="mx-auto max-w-3xl space-y-12">
+    <div className="space-y-12">
       <PageHeader eyebrow="Updated 28 November 2026" title="Privacy and terms">
         <p>
           Fergie is a made-up town, and this site is a demo of a portal it could run. Anyone can sign in with the demo
@@ -23,7 +23,7 @@ export default function Privacy() {
 
       <section id="privacy" className="scroll-mt-36 space-y-5">
         <h2 className="section-title">Privacy</h2>
-        <ul className="list-disc space-y-3 pl-5">
+        <ul className="max-w-3xl list-disc space-y-3 pl-5">
           <li>
             <strong>We count visits</strong> to learn what the town needs and to show businesses how people find them.
             If you choose Accept, your browser keeps a random ID (plus one for each tab) so we count you once, and visits
@@ -59,7 +59,7 @@ export default function Privacy() {
 
       <section id="terms" className="scroll-mt-36 space-y-5">
         <h2 className="section-title">Terms</h2>
-        <ul className="list-disc space-y-3 pl-5">
+        <ul className="max-w-3xl list-disc space-y-3 pl-5">
           <li>Business details are shown as we have them. Check with the business before you make a trip.</li>
           <li>
             Board posts, business claims, and edits from anyone but a business&apos;s verified owner wait for an admin.

@@ -94,7 +94,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
   const weekHref = `${link({ when: "week", from: undefined, to: undefined })}#listing`;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <PageHeader title="Events" action={<div className="flex flex-wrap items-center gap-2"><EventTools /></div>} />
 
       {/* A plain form: it works without JavaScript, and the address of a search can be shared. */}

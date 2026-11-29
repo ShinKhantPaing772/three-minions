@@ -41,7 +41,7 @@ export default async function GapPage({ params }: { params: Promise<{ slug: stri
       `Share of the people counted who searched from outside Fergie. Shown only when at least ${report.min_visitors} people were outside and at least ${report.min_visitors} weren't.`],
   ];
   return (
-    <article className="mx-auto max-w-4xl space-y-10">
+    <article className="space-y-10">
       <BackLink href="/insights">Everything Fergie is looking for</BackLink>
       <header className="space-y-3 border-b border-line pb-8">
         <span className={`tag ${colour}`}>{trend}</span>

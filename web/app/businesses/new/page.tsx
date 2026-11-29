@@ -49,7 +49,7 @@ export default function NewBusiness() {
   );
 
   return (
-    <div className="mx-auto max-w-xl space-y-8">
+    <div className="space-y-8">
       <BackLink href="/directory">Directory</BackLink>
       <PageHeader eyebrow="Local businesses" title="Add your business">
         <p className="text-sm">For a business you run. An admin checks it first. Once it&apos;s listed you&apos;re its verified owner, and you can add your hours and everything else on its page.</p>

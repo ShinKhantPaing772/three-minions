@@ -36,7 +36,7 @@ export default async function Notices() {
     serverApi<{ neighbourhoods?: { id: string; name: string; streets?: string[] }[] }>("/town").catch(() => null),
   ]);
   return (
-    <div className="mx-auto max-w-3xl space-y-12">
+    <div className="space-y-12">
       <PageHeader eyebrow="From the town" title="Town notices" />
       <NewNotice kinds={kinds ?? [...new Set([...active, ...upcoming, ...recent].map((n) => n.kind))].sort()} areas={town?.neighbourhoods ?? []} />
       <NoticeMap notices={[...active.map((n) => ({ ...n, phase: "live" as const })), ...upcoming.map((n) => ({ ...n, phase: "upcoming" as const })),

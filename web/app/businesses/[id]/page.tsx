@@ -305,7 +305,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
 
   return (
     <BusinessEditProvider id={b.id} now={now}>
-    <article className="mx-auto max-w-4xl space-y-10">
+    <article className="space-y-10">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(b)).replace(/</g, "\\u003c") }} />
       <header className="rise space-y-4 border-b border-line pb-8">
         <p className="eyebrow">{[b.subcategory, b.address?.neighbourhood?.replace("-", " ")].filter(Boolean).join(" · ")}</p>
