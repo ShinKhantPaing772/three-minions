@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { serverApi } from "@/lib/api";
 import type { Business, Category } from "@/lib/types";
 import { Icon } from "@/components/Icon";
+import { AddBusinessButton } from "@/components/AddBusinessButton";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/Pagination";
 import { OpenBadge } from "@/components/OpenBadge";
@@ -55,7 +56,7 @@ export default async function Directory({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-8">
       <PageHeader eyebrow="Local businesses" title="Directory"
-        action={<Link href="/businesses/new" className="btn btn-secondary"><Icon name="plus" />Add your business</Link>} />
+        action={<AddBusinessButton />} />
       {/* A search is counted when it's made, not again for each page of its results. */}
       {!sp.page && <Track event="search" query={sp.q} results={res.total} />}
       <form className="flex max-w-xl gap-2">
