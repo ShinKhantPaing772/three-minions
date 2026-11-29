@@ -58,7 +58,7 @@ export default function EditRequest() {
       </PageHeader>
       {saved && <p role="status" className="rounded-md bg-green-wash px-3 py-2 text-sm text-green-ink">{saved}</p>}
       <EventForm key={round} initial={data.event} types={data.types} organizers={data.organizers} features={data.features}
-        repeats={data.repeats} suggesting={data.suggested} submitLabel="Save changes"
+        repeats={data.repeats} creating={data.action === "create"} suggesting={data.suggested} submitLabel="Save changes"
         onSubmit={async (event) => {
           setSaved(null);
           const r = await api<{ message: string }>(`/event-requests/${id}`, { method: "PUT", body: JSON.stringify({ event }) });

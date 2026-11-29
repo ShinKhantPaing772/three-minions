@@ -4,13 +4,15 @@ Events are Records (collection "events"), so nothing here needs a new database t
 Rules in one place:
 - Admins manage any event. Otherwise it's the verified owner of the organizing business,
   or an active organizer of the organizing group. Town events are for admins only.
-- A non-admin's new event or edit waits in the review queue.
+- A non-admin's new event or edit waits in the review queue. That includes every repeating event.
+- Whether an event repeats is chosen only when it's created. An edit can't start, stop or change
+  the pattern, and a repeating event can't take registrations on Fergie (check_series).
 - Removing, cancelling or postponing takes effect at once (so nobody relies on wrong
   information) and still goes to the queue, where an admin confirms it or restores the event.
 """
 import copy
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -24,6 +26,7 @@ from app.core.config import settings
 from app.core.security import is_admin, is_verified_owner, owned_business_ids
 from app.models import Business, Record, ReviewItem, User
 from app.services.hours import now_in_town
+from app.services.recurrence import WEEKDAYS, falls_on, understood
 
 TYPES = ("class", "festival", "fundraiser", "kids", "market", "meeting", "music", "sport", "theatre", "tour")
 LOCAL_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d")
@@ -35,6 +38,7 @@ DEFAULT_PARTY = 4
 MAX_PARTY = 10
 # A suggestion comes from someone who doesn't run the event, so it can't collect registrations for it.
 SUGGESTION_REGISTRATION = "Only the event's organizer can turn on registration, so leave it off in a suggestion"
+REPEAT_ON_CREATE = "Whether an event repeats is set when it's created, so it can't be changed in an edit"
 # What an event offers, so anyone can tell before they go whether it works for them. A fixed list,
 # not free text: every event describes itself the same way, whoever runs it and whether or not they pay.
 # The organizer says these are true; the page says so too.
@@ -127,6 +131,34 @@ class Ticket(BaseModel):
     price: float = Field(ge=0, le=10_000, allow_inf_nan=False)
 
 
+class Repeat(BaseModel):
+    """How a new event repeats: weekly on some days, or monthly on the nth (or last) weekday.
+    The same two patterns app/services/recurrence.py works dates out for."""
+    model_config = ConfigDict(extra="forbid")
+    freq: Literal["weekly", "monthly"]
+    by_day: list[str] = Field(default_factory=list, max_length=7)
+    by_month_week: str | None = Field(None, max_length=8)
+    until: date | None = None
+
+    @model_validator(mode="after")
+    def known(self):
+        if self.freq == "weekly":
+            self.by_day = [d for d in WEEKDAYS if d in self.by_day]  # one of each, Monday first
+            self.by_month_week = None
+            if not self.by_day:
+                raise ValueError("Choose the days it repeats on")
+        else:
+            self.by_day = []
+        if not understood(self.rule()):
+            raise ValueError("Choose which week of the month and which day it repeats on")
+        return self
+
+    def rule(self, first: date | None = None) -> dict:
+        """The stored shape, the same as the seed's."""
+        r = {"freq": self.freq, "by_day": self.by_day} if self.freq == "weekly" else {"freq": self.freq, "by_month_week": self.by_month_week}
+        return {**r, "from": first.isoformat() if first else None, "until": self.until.isoformat() if self.until else None, "except": []}
+
+
 class EventIn(BaseModel):
     """What the form sends. Times are Fergie's wall-clock time, such as 2026-12-05T18:30."""
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -148,6 +180,8 @@ class EventIn(BaseModel):
     # People register on Fergie and get a ticket to show at the door. Capacity is then the number of spots.
     registration: bool = False
     party_max: int = Field(DEFAULT_PARTY, ge=1, le=MAX_PARTY)
+    # Only when it's created: edits refuse it (REPEAT_ON_CREATE).
+    repeat: Repeat | None = None
 
     @field_validator("features")
     @classmethod
@@ -190,6 +224,16 @@ class EventIn(BaseModel):
             raise ValueError("Choose one way to sign up: registration on Fergie or your own RSVP link")
         if self.registration and self.attendance_mode == "online":
             raise ValueError("Registration on Fergie is for events people come to in person")
+        if self.repeat:
+            first = datetime.fromisoformat(self.starts).date()
+            if self.registration:
+                raise ValueError("A repeating event can't take registrations on Fergie yet")
+            if self.ends and datetime.fromisoformat(self.ends).date() != first:
+                raise ValueError("A repeating event has to end on the day it starts")
+            if not falls_on(self.repeat.rule(), first):
+                raise ValueError("The first date has to be one of the days it repeats on")
+            if self.repeat.until and self.repeat.until < first:
+                raise ValueError("The last date can't be before the first one")
         if self.is_free:
             self.tickets = []
         return self
@@ -220,7 +264,15 @@ def as_fields(body: EventIn) -> dict:
         d["location_text"] = None
     if body.attendance_mode == "in_person":
         d["online_url"] = None
-    return {k: d[k] for k in EDITABLE}
+    first = datetime.fromisoformat(body.starts).date()
+    return {**{k: d[k] for k in EDITABLE}, "recurrence": body.repeat.rule(first) if body.repeat else None}
+
+
+def repeat_form(rule: dict | None) -> dict | None:
+    """A stored rule, back in the shape the form sends."""
+    if not rule:
+        return None
+    return {"freq": rule.get("freq"), "by_day": rule.get("by_day") or [], "by_month_week": rule.get("by_month_week"), "until": rule.get("until")}
 
 
 def as_form(e: dict) -> dict:
@@ -318,7 +370,7 @@ def apply_edit(record: Record, changes: dict, source: str, place: str | None = N
 def new_event(db: Session, event_id: str, fields: dict, source: str) -> None:
     record = Record(collection="events", id=event_id, data={})
     db.add(record)
-    save(record, {**fields, "id": event_id, "venue": None, "performers": [], "parent_event_id": None, "recurrence": None,
+    save(record, {"recurrence": None, **fields, "id": event_id, "venue": None, "performers": [], "parent_event_id": None,
                   "previous_starts": [], "event_status": "scheduled", "moderation_status": "approved",
                   "source": "added on the portal"}, "created", source)
 

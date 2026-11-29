@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { FEATURES, type EventForm as Fields, type Organizer } from "@/lib/events";
 
 import { FeaturePicker } from "./FeaturePicker";
+import { monthlyChoices, RepeatPicker, weekdayOf } from "./RepeatPicker";
 
 export const BLANK: Fields = { title: "", type: "class", description: "", starts: "", ends: "", attendance_mode: "in_person",
   location_text: "", online_url: "", organizer: { kind: "", id: "" }, is_free: true, tickets: [], age_range: "", rsvp_url: "", capacity: null,
@@ -24,8 +25,10 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
 }
 
 /** One form for adding and editing. The server checks everything again. */
-export function EventForm({ initial, types, organizers, repeats, suggesting, submitLabel, onSubmit, features = FEATURES }: {
+export function EventForm({ initial, types, organizers, repeats, creating, suggesting, submitLabel, onSubmit, features = FEATURES }: {
   initial: Fields; types: string[]; organizers: Organizer[]; repeats?: boolean; submitLabel: string; features?: Record<string, string>;
+  /** A new event (or one still waiting for review): only then can it choose to repeat. */
+  creating?: boolean;
   /** A suggestion: nothing is pre-chosen as organizer, and it can be someone who isn't listed. */
   suggesting?: boolean;
   onSubmit: (event: Fields) => Promise<void>;
@@ -40,8 +43,9 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setF((now) => ({ ...now, [key]: value }));
   const online = f.attendance_mode !== "in_person";
   const other = f.organizer.kind === "community";
+  const repeat = creating ? f.repeat ?? null : null;
   // Registration on Fergie is for in-person events that don't repeat, and only an organizer turns it on.
-  const canRegister = !suggesting && !repeats && f.attendance_mode !== "online";
+  const canRegister = !suggesting && !repeats && !repeat && f.attendance_mode !== "online";
   const registering = canRegister && f.registration;
 
   return (
@@ -49,6 +53,13 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
       e.preventDefault();
       setError(null);
       if (f.ends && f.starts && f.ends <= f.starts) { setError("The end must be after the start."); return; }
+      if (repeat) {
+        const day = weekdayOf(f.starts);
+        if (repeat.freq === "weekly" && !repeat.by_day.length) { setError("Choose the days it repeats on."); return; }
+        if (repeat.freq === "weekly" && day && !repeat.by_day.includes(day)) { setError("The start date has to be one of the days it repeats on."); return; }
+        if (repeat.freq === "monthly" && !monthlyChoices(f.starts).includes(repeat.by_month_week ?? "")) { setError("The start date has to fit the monthly pattern. Choose the pattern again."); return; }
+        if (f.ends && f.starts && f.ends.slice(0, 10) !== f.starts.slice(0, 10)) { setError("A repeating event has to end on the day it starts."); return; }
+      }
       if (sending.current) return;
       sending.current = true;
       setBusy(true);
@@ -56,7 +67,9 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
         const { kind, id, name } = f.organizer;
         await onSubmit({ ...f, organizer: kind === "community" ? { kind, id, name: name?.trim() } : { kind, id }, ends: orNull(f.ends),
           location_text: orNull(f.location_text), online_url: orNull(f.online_url), age_range: orNull(f.age_range),
-          rsvp_url: registering ? null : orNull(f.rsvp_url), tickets: f.is_free ? [] : f.tickets, registration: registering });
+          rsvp_url: registering ? null : orNull(f.rsvp_url), tickets: f.is_free ? [] : f.tickets, registration: registering,
+          // Edits never send a pattern: whether an event repeats is set when it's created.
+          repeat });
       } catch (err) {
         setError(err instanceof Error ? err.message : "That didn't send. Check your connection and try again.");
       } finally {
@@ -100,6 +113,7 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
           <input id="ev-ends" type="datetime-local" disabled={repeats} className="field" value={f.ends ?? ""} onChange={(e) => set("ends", e.target.value)} />
         </Field>
       </div>
+      {creating && <RepeatPicker value={repeat} starts={f.starts} onChange={(next) => set("repeat", next)} />}
       {repeats && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">This event repeats, so its dates can&apos;t be changed here yet. Other changes apply to the whole listing.</p>}
 
       <Field id="ev-mode" label="How to attend">
@@ -165,7 +179,7 @@ export function EventForm({ initial, types, organizers, repeats, suggesting, sub
             <span>
               People register on Fergie to come
               <span className="meta block">
-                {repeats ? "Repeating events can't take registrations yet."
+                {repeats || repeat ? "Repeating events can't take registrations yet."
                   : f.attendance_mode === "online" ? "This is for events people come to in person."
                   : "Each registration gets a ticket with a QR code, and you check people in at the door. You see how many registered, never a list of who."}
               </span>

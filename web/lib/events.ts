@@ -28,14 +28,18 @@ export type Organizer = { kind: string; id: string; name: string };
 export type EventForm = { title: string; type: string; description: string; starts: string | null; ends: string | null;
   attendance_mode: string; location_text: string | null; online_url: string | null; organizer: { kind: string; id: string; name?: string | null };
   is_free: boolean; tickets: { name: string; price: number }[]; age_range: string | null; rsvp_url: string | null; capacity: number | null;
-  features: string[]; registration: boolean; party_max: number };
+  features: string[]; registration: boolean; party_max: number;
+  /** How a new event repeats. Only sent when an event is created; edits leave it out. */
+  repeat?: Repeat | null };
+/** Weekly on some days, or monthly on the nth or last weekday (by_month_week like "2-Tu" or "last-Su"). */
+export type Repeat = { freq: "weekly" | "monthly"; by_day: string[]; by_month_week: string | null; until: string | null };
 export type Comment = { id: string; parent_id: string | null; removed: boolean; author: string | null; text: string | null;
   created: string; edited: string | null; from_organizer: boolean; mine: boolean; helpful: number; not_helpful: number; my_reaction: "helpful" | "not_helpful" | null };
 export const FIELD_NAMES: Record<string, string> = { title: "Title", type: "Type", description: "Description", starts: "Starts", ends: "Ends",
   location_text: "Place", attendance_mode: "How to attend", online_url: "Link to join", organizer: "Organizer", is_free: "Free",
   tickets: "Prices", age_range: "Ages", rsvp_url: "RSVP link", capacity: "Capacity", event_status: "Status", features: "What's offered",
   // The change list lowercases these, so a name in a label would read "fergie".
-  registration: "Registration", party_max: "People per registration" };
+  registration: "Registration", party_max: "People per registration", recurrence: "Repeats" };
 
 /** What an event can say it offers. The same fixed list as FEATURES in api/app/services/events.py, which checks it. */
 export const FEATURES: Record<string, string> = {

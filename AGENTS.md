@@ -89,7 +89,7 @@ We're building the **Fergie portal** for the Smalltown Bigportal track. Don't re
 - **Run:**
   - API: `cd api && .venv/bin/python -m scripts.load_seed && .venv/bin/uvicorn app.main:app --reload` (port 8000)
   - Web: `cd web && npm run dev` (port 3000)
-  - Tests: `cd api && .venv/bin/python -m pytest` (427 pass)
+  - Tests: `cd api && .venv/bin/python -m pytest` (440 pass)
   - Data check: `python data/check_data.py` (must stay at 0 flags)
 - **Done:**
   - Core features C1–C5, API and web: roles, directory, claims and owner edits, board, admin queue.
