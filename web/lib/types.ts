@@ -15,9 +15,18 @@ export type Notice = { id: string; kind: string; severity: string; issued: strin
   state?: "active" | "upcoming" | "resolved" | "expired";
   location?: { lat: number; lon: number; basis: "street" | "neighbourhood" } | null };
 export type Gap = { key: string; label: string; example_queries: string[]; visitors: number; searches: number;
-  zero_result_share: number; weekly_visitors: number[]; trend: string; out_of_town_share: number;
+  zero_result_share: number;
+  /** The trend line: people in the few weeks up to each point, rounded down. Under the privacy limit it is null: the server never sends it. */
+  trend_visitors: (number | null)[]; out_of_town_share: number | null;
+  trend: "rising" | "steady" | "falling" | "unclear";
   closest_businesses: { id: string; name: string }[] };
 export type Gaps = { gaps: Gap[]; hidden_small_signals: number; min_visitors: number; searches_analysed: number;
+  count_step: number; weeks: number; window_weeks: number; windows: { from: string; to: string }[];
   period: { from: string; to: string } };
+/** Each trend label, with its tag colour. */
+export const TREND: Record<Gap["trend"], [string, string]> = {
+  rising: ["More searchers lately", "tag-green"], steady: ["No clear change", "tag-plain"],
+  falling: ["Fewer searchers lately", "tag-yellow"], unclear: ["Too few to compare", "tag-plain"],
+};
 /** A gap's address on the site. Keys are plain words separated by spaces. */
 export const gapPath = (g: { key: string }) => `/insights/${g.key.replace(/ /g, "-")}`;

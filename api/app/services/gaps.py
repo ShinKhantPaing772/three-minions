@@ -2,11 +2,16 @@
 
 Group-level only. A gap is shown only when at least MIN_VISITORS different consenting visitors
 searched for it; smaller signals are counted but never shown, so no gap points at a person.
-Each visitor counts once per gap, so one person searching fifty times can't invent demand.
+Every other count of people follows the same rule: under MIN_VISITORS, it is never sent.
+Counts for part of the time are also rounded down, which makes it much harder to subtract
+them from each other or from the total to work out a hidden one.
+People are counted only if they agreed, and once each, so one person searching fifty times
+can't invent demand.
 """
 import re
 from collections import defaultdict
 from datetime import datetime, timedelta
+from statistics import median
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,6 +22,9 @@ MIN_VISITORS = 10
 GENERIC = {"repair", "lessons", "service", "services", "shop", "store", "groomer", "charger"}
 ACRONYMS = {"ev": "EV", "atm": "ATM", "bnb": "B&B"}
 WEEKS = 13
+WINDOW_WEEKS = 4  # each point on the trend line counts the people of this many weeks
+STEP = 5  # a point's count of people is rounded down to a multiple of this
+QUIET_SHARE = 0.25  # a week with fewer searches than this share of a usual week can't be compared
 STOP = {"a", "an", "the", "in", "near", "me", "for", "fergie", "and", "of", "to", "open", "now", "best", "cheap"}
 # Words people use for the same need. Grouping only merges queries people actually typed.
 CANON = {"bicycle": "bike", "bikes": "bike", "cycling": "bike", "fix": "repair", "repairs": "repair",
@@ -39,13 +47,17 @@ def find_gaps(db: Session, min_visitors: int = MIN_VISITORS) -> dict:
     rows = db.scalars(select(Activity).where(Activity.event == "search")).all()
     if not rows:
         return {"gaps": [], "hidden_small_signals": 0, "searches_analysed": 0}
-    end = max(datetime.fromisoformat(r.timestamp) for r in rows)
+    timed = [(datetime.fromisoformat(r.timestamp), r) for r in rows]
+    end = _window_end([t for t, _ in timed])
     start = end - timedelta(weeks=WEEKS)
+    # Only searches inside the dates we show are counted, in time order.
+    timed = sorted(((t, r) for t, r in timed if start < t <= end), key=lambda x: (x[0], x[1].id))
+    # Where each week begins: at midnight, so no day is in two of them.
+    cuts = [(start + timedelta(weeks=i)).replace(hour=0, minute=0, second=0, microsecond=0) for i in range(1, WEEKS)]
 
     groups: dict[str, dict] = defaultdict(lambda: {"queries": defaultdict(int), "searches": 0, "zero": 0,
-                                                    "visitors": set(), "anon": 0, "out_of_town": 0,
-                                                    "weekly": [0] * WEEKS, "counted": set()})
-    for r in rows:
+                                                    "regions": {}, "weeks": [set() for _ in range(WEEKS)]})
+    for ts, r in timed:
         key = normalise(r.query or "")
         if not key:
             continue
@@ -54,46 +66,86 @@ def find_gaps(db: Session, min_visitors: int = MIN_VISITORS) -> dict:
         g["searches"] += 1
         if r.results_count == 0:
             g["zero"] += 1
-        who = r.visitor_id
-        if who:
-            g["visitors"].add(who)
-        else:
-            g["anon"] += 1
-        # each visitor adds at most once per week to the trend and once to out-of-town
-        ts = datetime.fromisoformat(r.timestamp)
-        week = min(WEEKS - 1, max(0, (ts - start).days // 7))
-        mark = (who or f"anon{r.id}", week)
-        if mark not in g["counted"]:
-            g["counted"].add(mark)
-            g["weekly"][week] += 1
-            if r.visitor_region and r.visitor_region != "fergie":
-                g["out_of_town"] += 1
+        who = r.visitor_id  # only kept for people who agreed to be counted
+        if not who:
+            continue
+        # the latest region we have for each person
+        g["regions"][who] = r.visitor_region or g["regions"].get(who)
+        g["weeks"][sum(ts >= cut for cut in cuts)].add(who)
 
     gaps, hidden = [], 0
     for key, g in groups.items():
         if g["zero"] / g["searches"] < 0.5:
             continue  # the town mostly finds what it's looking for
-        if len(g["visitors"]) < min_visitors:
+        people = len(g["regions"])
+        if people < min_visitors:
             hidden += 1
             continue
         top_query = max(g["queries"].items(), key=lambda kv: kv[1])[0]
-        weekly = g["weekly"]
-        first, last = sum(weekly[:4]), sum(weekly[-4:])
+        counts = [_public(len(set().union(*g["weeks"][i:i + WINDOW_WEEKS])), min_visitors)
+                  for i in range(WEEKS - WINDOW_WEEKS + 1)]
+        outside = sum(1 for region in g["regions"].values() if region and region != "fergie")
+        # Both sides must be big enough, or the share would give away the small one.
+        share_shown = min(outside, people - outside) >= min_visitors
         gaps.append({
             "key": key,
             "label": _label(top_query),
             "example_queries": sorted(g["queries"], key=lambda q: -g["queries"][q])[:4],
-            "visitors": len(g["visitors"]),
+            "visitors": people,
             "searches": g["searches"],
             "zero_result_share": round(g["zero"] / g["searches"], 2),
-            "weekly_visitors": weekly,
-            "trend": "rising" if last > first * 1.25 else "falling" if last < first * 0.75 else "steady",
-            "out_of_town_share": round(g["out_of_town"] / max(1, sum(weekly)), 2),
+            "trend_visitors": counts,
+            "trend": _trend(counts[0], counts[-1], min_visitors),
+            "out_of_town_share": round(outside / people, 2) if share_shown else None,
             "closest_businesses": _closest(db, key),
         })
     gaps.sort(key=lambda x: -x["visitors"])
-    return {"gaps": gaps, "hidden_small_signals": hidden, "min_visitors": min_visitors,
-            "searches_analysed": len(rows), "period": {"from": start.date().isoformat(), "to": end.date().isoformat()}}
+    oldest, newest = timed[0][0], timed[-1][0]
+    firsts = [oldest, *cuts]
+    lasts = [*(cut - timedelta(days=1) for cut in cuts), newest]
+    windows = [{"from": a.date().isoformat(), "to": b.date().isoformat()}
+               for a, b in zip(firsts, lasts[WINDOW_WEEKS - 1:])]
+    return {"gaps": gaps, "hidden_small_signals": hidden, "min_visitors": min_visitors, "count_step": STEP,
+            "windows": windows, "window_weeks": WINDOW_WEEKS, "weeks": WEEKS, "searches_analysed": len(timed),
+            "period": {"from": oldest.date().isoformat(), "to": newest.date().isoformat()}}
+
+
+def _window_end(times: list[datetime]) -> datetime:
+    """Where the last week with enough searches to compare ends.
+
+    A handful of searches long after the rest would otherwise stretch the dates over a nearly
+    empty week, and every need would look like it was fading.
+    """
+    latest = max(times)
+    per_week: dict[int, int] = defaultdict(int)  # weeks back from the latest search
+    for t in times:
+        per_week[(latest - t) // timedelta(weeks=1)] += 1
+    enough = median(per_week.values()) * QUIET_SHARE
+    back = min(week for week, count in per_week.items() if count >= enough)
+    return latest - timedelta(weeks=back)
+
+
+def _public(count: int, minimum: int) -> int | None:
+    """A point's count of people as it is published: rounded down, or nothing if the group is too small."""
+    return max(minimum, count - count % STEP) if count >= minimum else None
+
+
+def _trend(first: int | None, last: int | None, minimum: int) -> str:
+    """Decided from the published counts alone, so the label can't give away more than the chart.
+
+    It compares the line's first and last points. A published count stands for itself up to the next
+    step, and a hidden one for anything under the minimum. "More" or "fewer" is said only when it's
+    true wherever in those ranges they fall.
+    """
+    if first is None and last is None:
+        return "unclear"
+    (first_low, first_high), (last_low, last_high) = (
+        (0, minimum - 1) if n is None else (n, n + STEP - 1) for n in (first, last))
+    if last_high < first_low * 0.75:
+        return "falling"
+    if last_low > first_high * 1.25:
+        return "rising"
+    return "unclear" if first is None or last is None else "steady"
 
 
 def _closest(db: Session, key: str) -> list[dict]:
@@ -101,12 +153,19 @@ def _closest(db: Session, key: str) -> list[dict]:
     words = [w for w in key.split() if len(w) > 2 and w not in GENERIC]
     out = []
     for b in db.scalars(select(Business).where(Business.status == "open")).all():
-        hay = " ".join(str(x) for x in [b.name, b.data.get("description"), b.data.get("subcategory"),
-                                        " ".join(b.data.get("tags") or [])]).lower()
-        hits = sum(1 for w in words if w in hay)
+        hay = _what_it_does(b)
+        hits = sum(1 for w in words if re.search(rf"\b{re.escape(w)}s?\b", hay))
         if hits:
             out.append((hits, b.name, b.id))
     return [{"id": i, "name": n} for _, n, i in sorted(out, reverse=True)[:3]]
+
+
+def _what_it_does(b: Business) -> str:
+    """A listing's words about the business itself. Who is welcome there isn't something it offers:
+    a brewery with dogs welcome on the patio is no help to someone looking for a dog groomer."""
+    description = [s for s in re.split(r"(?<=[.!?])\s+", b.data.get("description") or "") if "welcome" not in s.lower()]
+    tags = [t for t in b.data.get("tags") or [] if "friendly" not in t.lower()]
+    return " ".join([b.name, str(b.data.get("subcategory") or ""), *description, *tags]).lower()
 
 
 def _label(q: str) -> str:
