@@ -1,7 +1,8 @@
 """Town notices and the demo reset."""
 import secrets
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ from app.db import get_db
 from app.models import Record, User
 from app.services.hours import now_in_town
 from app.services.notice_geo import Locator
+from app.services.text_search import SEARCH_MAX, plain, says_all
 
 router = APIRouter(tags=["town"])
 
@@ -18,6 +20,7 @@ PUBLIC_FIELDS = ("id", "kind", "severity", "issued", "starts", "expires", "resol
                  "source", "edited")
 EDITABLE = ("text", "severity", "street", "neighbourhood", "starts", "expires", "resolved")
 KIND = r"^[a-z][a-z_]{1,31}$"
+RECENT_SHOWN = 15
 STAMP = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$"
 
 
@@ -39,15 +42,32 @@ def _public(n: dict, locator: Locator, now: str) -> dict:
     return {k: n.get(k) for k in PUBLIC_FIELDS} | {"state": _state(n, now), "location": locator.locate(n)}
 
 
+def _areas(db: Session) -> dict[str, str]:
+    """Neighbourhood names by id, so a search can use the name people know."""
+    town = db.get(Record, ("town", "town"))
+    return {a["id"]: a["name"] for a in (town.data.get("neighbourhoods") or [])} if town else {}
+
+
 @router.get("/notices")
-def notices(db: Session = Depends(get_db)):
+def notices(db: Session = Depends(get_db),
+            # Written this way so that Ask Fergie, which calls this directly, gets a real None.
+            search: Annotated[str | None, Query(alias="q", max_length=SEARCH_MAX,
+                                                description="Words to find. A search covers every notice, however old.")] = None):
     now, locator = _now(), Locator(db)
     rows = [_public(r.data, locator, now) for r in db.scalars(select(Record).where(Record.collection == "notices")).all()]
+    kinds = sorted({n["kind"] for n in rows if n.get("kind")})  # every kind on record, for the admin form
+    # Only what the public already sees is searched: never who edited a notice or its old wording.
+    words = plain(search or "").split()
+    if words:
+        areas = _areas(db)
+        rows = [n for n in rows if says_all(words, n.get("text"), (n.get("kind") or "").replace("_", " "), n.get("street"),
+                                            areas.get(n.get("neighbourhood"), n.get("neighbourhood")), n.get("source"))]
     active = sorted((n for n in rows if n["state"] == "active"), key=lambda n: n["issued"], reverse=True)
     upcoming = sorted((n for n in rows if n["state"] == "upcoming"), key=lambda n: n["starts"])
-    recent = sorted((n for n in rows if n["state"] in ("resolved", "expired")), key=lambda n: n["issued"], reverse=True)[:15]
-    kinds = sorted({n["kind"] for n in rows if n.get("kind")})  # every kind on record, for the admin form
-    return {"active": active, "upcoming": upcoming, "recent": recent, "kinds": kinds}
+    earlier = sorted((n for n in rows if n["state"] in ("resolved", "expired")), key=lambda n: n["issued"], reverse=True)
+    # Without a search the page stays short, with the latest few. A search leaves none out.
+    recent = earlier if words else earlier[:RECENT_SHOWN]
+    return {"active": active, "upcoming": upcoming, "recent": recent, "kinds": kinds, "earlier_total": len(earlier)}
 
 
 @router.get("/notices/{notice_id}")

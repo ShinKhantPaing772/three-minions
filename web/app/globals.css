@@ -116,6 +116,10 @@
   .tone-purple { --kind-wash: var(--color-purple-wash); --kind-ink: var(--color-purple-ink); }
   .tone-teal { --kind-wash: var(--color-teal-wash); --kind-ink: var(--color-teal-ink); }
   .tone-brown { --kind-wash: var(--color-brown-wash); --kind-ink: var(--color-brown-ink); }
+  .tone-red { --kind-wash: var(--color-red-wash); --kind-ink: var(--color-red-ink); }
+  /* The round drawing beside a heading on the home page, in its section's colour. */
+  .section-icon { display: flex; flex-shrink: 0; width: 2.5rem; height: 2.5rem; align-items: center; justify-content: center; border-radius: 9999px;
+    background: var(--kind-wash, var(--color-bone)); color: var(--kind-ink, var(--color-ink)); }
   /* A business page's groups of amenities, and its owner's types of update. */
   .know-access, .update-announcement { --kind-wash: var(--color-blue-wash); --kind-ink: var(--color-blue-ink); }
   .know-comfort, .update-hiring { --kind-wash: var(--color-purple-wash); --kind-ink: var(--color-purple-ink); }

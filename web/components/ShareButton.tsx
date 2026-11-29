@@ -28,8 +28,9 @@ function Tile({ icon, label, href, newTab, onClick, expanded }: {
  * The choices are ordinary links that open the visitor's own app or the other service:
  * nothing is loaded from them, and they learn nothing unless chosen.
  * `title` says what's being sent: it's the email subject and the first line of a message.
+ * `query` is for a page whose content is in the address, such as a day's plan.
  */
-export function ShareButton({ title }: { title: string }) {
+export function ShareButton({ title, query }: { title: string; query?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -47,8 +48,8 @@ export function ShareButton({ title }: { title: string }) {
     <div className="roomy w-full space-y-3">
       <button type="button" aria-expanded={!!url} className="btn btn-secondary"
         // The address is read from the page when opened, so it's right on any host. Searches and
-        // other extras after the path are left out of what gets sent.
-        onClick={() => { setUrl(url ? null : `${window.location.origin}${window.location.pathname}`); setEmailOpen(false); setMsg(null); }}>
+        // other extras after the path are left out of what gets sent, unless the page passes the ones it needs.
+        onClick={() => { setUrl(url ? null : `${window.location.origin}${window.location.pathname}${query ? `?${query}` : ""}`); setEmailOpen(false); setMsg(null); }}>
         <ShareIcon name="share" size={17} />Share with a friend
       </button>
       {url && (

@@ -14,6 +14,7 @@ import { useSession } from "./useSession";
 const NAV = [
   { href: "/directory", label: "Directory" },
   { href: "/events", label: "Events" },
+  { href: "/day", label: "Plan a day" },
   { href: "/news", label: "News" },
   { href: "/groups", label: "Groups" },
   { href: "/artists", label: "Artists" },

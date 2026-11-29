@@ -3,10 +3,12 @@ import Link from "next/link";
 
 import { TypeIcon, typeClass, typeLabel } from "@/components/GroupType";
 import { Icon } from "@/components/Icon";
+import { ListSearch } from "@/components/ListSearch";
 import { PageHeader } from "@/components/PageHeader";
 import { serverApi } from "@/lib/api";
 import { host, refHref, type Group } from "@/lib/community";
 import { STATUS, when, type Ev } from "@/lib/events";
+import { readSearch, saysAll } from "@/lib/search";
 import { shuffled } from "@/lib/shuffle";
 import { pageMeta } from "@/lib/site";
 
@@ -110,14 +112,14 @@ function Card({ g, events, index }: { g: Group; events: Ev[]; index: number }) {
 function Choice({ href, on, count, look, children }: { href: string; on: boolean; count: number; look?: string; children: React.ReactNode }) {
   return (
     <Link href={href} scroll={false} aria-current={on ? "true" : undefined}
-      className={`chip flex-col !items-start !gap-0 !py-1.5 ${look ? `kind-filter ${look}` : ""} ${on ? "chip-on" : ""}`}>
+      className={`chip flex-col !items-start !gap-0 !py-1.5 ${look ? `kind-filter ${look}` : ""} ${on ? "chip-on" : ""} ${count === 0 && !on ? "opacity-60" : ""}`}>
       <span className="flex items-center gap-1.5 font-medium">{children}</span>
       <span className="text-xs tabular-nums opacity-70">{count} {count === 1 ? "group" : "groups"}</span>
     </Link>
   );
 }
 
-export default async function Groups({ searchParams }: { searchParams: Promise<{ type?: string; seed?: string }> }) {
+export default async function Groups({ searchParams }: { searchParams: Promise<{ type?: string; seed?: string; q?: string }> }) {
   const sp = await searchParams;
   // A fresh visit gets a new order, so no name always sits at the top. The order's seed travels in the
   // filter links, so the list holds still while someone filters.
@@ -132,14 +134,17 @@ export default async function Groups({ searchParams }: { searchParams: Promise<{
     if (e.organizer?.kind !== "group" || e.event_status === "cancelled") continue;
     upcoming.set(e.organizer.id, [...(upcoming.get(e.organizer.id) ?? []), e]);
   }
-  // The types in A to Z order, each with its number of groups. A type we don't have counts as no choice.
-  const counts = new Map<string, number>();
-  for (const g of all) if (g.kind) counts.set(g.kind, (counts.get(g.kind) ?? 0) + 1);
-  const types = [...counts.keys()].sort((a, b) => typeLabel(a).localeCompare(typeLabel(b)));
+  const q = readSearch(sp.q);
+  const found = q ? all.filter((g) => saysAll(q, g.name, g.description, g.kind && typeLabel(g.kind), g.meets?.schedule, g.meets?.venue?.name, g.meets?.venue?.street)) : all;
+  // The types in A to Z order. Each counts the groups it would show for the words searched, and every type
+  // stays, so the row doesn't jump. A type we don't have counts as no choice.
+  const types = [...new Set(all.flatMap((g) => (g.kind ? [g.kind] : [])))].sort((a, b) => typeLabel(a).localeCompare(typeLabel(b)));
+  const counts = new Map(types.map((t) => [t, found.filter((g) => g.kind === t).length]));
   const type = types.find((t) => t === sp.type);
-  const link = (t?: string) => `/groups?${new URLSearchParams({ ...(t ? { type: t } : {}), seed })}`;
+  const link = (t?: string, words = q) => `/groups?${new URLSearchParams({ ...(t ? { type: t } : {}), ...(words ? { q: words } : {}), seed })}`;
   // Shuffled before filtering, so groups keep their places relative to each other.
-  const groups = shuffled(all, Number(seed)).filter((g) => !type || g.kind === type);
+  const matching = new Set(found.map((g) => g.id));
+  const groups = shuffled(all, Number(seed)).filter((g) => matching.has(g.id) && (!type || g.kind === type));
   const online = groups.filter((g) => !g.meets);
   const inPerson = groups.filter((g) => g.meets);
   const list = (gs: Group[]) => <ul className="space-y-3">{gs.map((g, i) => <Card key={g.id} g={g} events={upcoming.get(g.id) ?? []} index={i} />)}</ul>;
@@ -153,9 +158,10 @@ export default async function Groups({ searchParams }: { searchParams: Promise<{
       </PageHeader>
 
       <div className="space-y-4">
+        {all.length > 0 && <ListSearch action="/groups" label="Search groups" placeholder="Try choir, hockey or Tuesday" q={q} keep={{ type, seed }} clearHref={link(type, "")} />}
         {all.length > 0 && (
           <nav aria-label="Filter by type of group" className="flex flex-wrap gap-2">
-            <Choice href={link()} on={!type} count={all.length}>All types</Choice>
+            <Choice href={link()} on={!type} count={found.length}>All types</Choice>
             {types.map((t) => (
               <Choice key={t} href={link(t)} on={type === t} count={counts.get(t)!} look={typeClass(t)}>
                 <TypeIcon kind={t} />{typeLabel(t)}
@@ -196,6 +202,11 @@ export default async function Groups({ searchParams }: { searchParams: Promise<{
         </section>
       )}
       {all.length === 0 && <p className="empty">No groups listed yet.</p>}
+      {all.length > 0 && groups.length === 0 && (
+        <p className="empty">
+          We couldn&apos;t find a group for that. <Link href={`/groups?${new URLSearchParams({ seed })}`} scroll={false} className="link">See every group</Link>
+        </p>
+      )}
     </div>
   );
 }
