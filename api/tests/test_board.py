@@ -114,7 +114,8 @@ def test_deleted_reply_with_answers_leaves_empty_placeholder(client):
 
 def test_reaction_toggles_on_and_off(client):
     h = token(client, "resident")
-    pid = client.get("/api/v1/board").json()["items"][0]["id"]
+    # Someone else's post: nobody can react to their own.
+    pid = next(p["id"] for p in client.get("/api/v1/board").json()["items"] if p["author"] != "Demo Resident")
     start = client.get(f"/api/v1/board/{pid}").json()["reaction_counts"].get("thanks", 0)
     assert client.post(f"/api/v1/board/{pid}/reactions/thanks", headers=h).json()["thanks"] == start + 1
     assert client.post(f"/api/v1/board/{pid}/reactions/thanks", headers=h).json()["thanks"] == start + 1  # no double count
