@@ -49,8 +49,15 @@ export default function Privacy() {
           </li>
           <li>
             <strong>Who else handles your visit:</strong> Vercel, Render and Neon host the site, and map images load
-            from <a href="https://www.openstreetmap.org/copyright" className="link">OpenStreetMap</a>. There are no ads,
-            we don&apos;t sell data, and no AI service sees it.
+            from <a href="https://www.openstreetmap.org/copyright" className="link">OpenStreetMap</a>. There are no ads
+            and we don&apos;t sell data. Only what you type into Ask Fergie goes to an AI service (see below).
+          </li>
+          <li id="assistant" className="scroll-mt-36">
+            <strong>Ask Fergie</strong> sends your question and the conversation&apos;s last few messages to our AI provider,
+            Spur, with the public listings its search found. It doesn&apos;t send who you are: no sign-in, visitor ID or
+            consent choice goes with it. This site doesn&apos;t save your questions or the answers. The conversation stays in
+            this browser tab until you close the tab or press Start over. Spur&apos;s own terms cover what it keeps, so leave
+            out personal details. Board posts, replies and shoutouts are residents&apos; own words, and are never sent to it.
           </li>
           <li><strong>Not built yet:</strong> a way to delete your account or download your data.</li>
         </ul>
