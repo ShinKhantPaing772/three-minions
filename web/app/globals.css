@@ -104,6 +104,12 @@
   .group-parents { --kind-wash: var(--color-pink-wash); --kind-ink: var(--color-pink-ink); }
   .group-faith { --kind-wash: var(--color-indigo-wash); --kind-ink: var(--color-indigo-ink); }
   .group-online, .group-other { --kind-wash: var(--color-slate-wash); --kind-ink: var(--color-slate-ink); }
+  /* Kinds of creative work. */
+  .creator-art { --kind-wash: var(--color-purple-wash); --kind-ink: var(--color-purple-ink); }
+  .creator-craft { --kind-wash: var(--color-brown-wash); --kind-ink: var(--color-brown-ink); }
+  .creator-music { --kind-wash: var(--color-teal-wash); --kind-ink: var(--color-teal-ink); }
+  .creator-words { --kind-wash: var(--color-blue-wash); --kind-ink: var(--color-blue-ink); }
+  .creator-other { --kind-wash: var(--color-slate-wash); --kind-ink: var(--color-slate-ink); }
   /* On a filter, the type's drawing wears its colour, so the row doubles as a key. */
   .kind-filter .kind-icon { color: var(--kind-ink); }
   .kind-filter.chip-on, .kind-filter.chip-on:hover { background: var(--kind-wash); border-color: var(--kind-ink); color: var(--kind-ink); font-weight: 600; }

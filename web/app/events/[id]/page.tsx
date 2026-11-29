@@ -11,6 +11,7 @@ import { ReportEvent } from "@/components/ReportEvent";
 import { Icon } from "@/components/Icon";
 import { ShareButton } from "@/components/ShareButton";
 import { serverApi, serverApiIfFound } from "@/lib/api";
+import { refHref } from "@/lib/community";
 import { dateTime } from "@/lib/format";
 import { FIELD_NAMES, hasEnded, longWhen, placeName, repeats, STATUS, type Comment, type Ev, type Unavailable, when } from "@/lib/events";
 import { clip, pageMeta, SITE_URL } from "@/lib/site";
@@ -47,6 +48,7 @@ function jsonLd(e: Ev) {
     eventAttendanceMode: e.attendance_mode && SCHEMA_MODE[e.attendance_mode] ? `https://schema.org/${SCHEMA_MODE[e.attendance_mode]}` : undefined,
     location: where.length > 1 ? where : where[0] ?? undefined,
     organizer: e.organizer?.name ? { "@type": "Organization", name: e.organizer.name } : undefined,
+    performer: e.performers?.length ? e.performers.map((p) => ({ "@type": "PerformingGroup", name: p.name })) : undefined,
     isAccessibleForFree: e.is_free,
     offers: e.tickets?.length ? e.tickets.map((t) => ({ "@type": "Offer", name: t.name, price: t.price, priceCurrency: t.currency })) : undefined,
   };
@@ -96,6 +98,22 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       <EventFacts event={e} ended={ended}
         organizer={e.organizer?.name ? (business ? <Link href={business} className="link">{e.organizer.name}</Link> : e.organizer.name) : null} />
       <EventOffers features={e.features} />
+
+      {!!e.performers?.length && (
+        <section aria-labelledby="performing" className="space-y-2">
+          <h2 id="performing" className="section-title">Performing</h2>
+          <ul className="flex flex-wrap gap-2">
+            {e.performers.map((p) => {
+              const href = refHref(p);
+              return (
+                <li key={`${p.kind}:${p.id}`} className="card !px-4 !py-3 text-base font-medium">
+                  {href ? <Link href={href} className="link">{p.name}</Link> : p.name}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {!off && (e.rsvp_url || e.online_url) && (
         <div className="flex flex-wrap items-center gap-2">

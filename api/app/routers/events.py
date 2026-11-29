@@ -12,6 +12,7 @@ from app.db import get_db
 from app.models import Business, Record, Reply, ReviewItem, User
 from app.services import events as ev
 from app.services import fair
+from app.services.creators import public_creators
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
 from app.services.recurrence import dates_between, understood, upcoming_dates
@@ -141,6 +142,21 @@ def calendar(first: date = Query(alias="from"), last: date = Query(alias="to"), 
     return sorted(out, key=lambda x: (x["day"], datetime.fromisoformat(x["starts"]), x["title"] or ""))
 
 
+def _performers(db: Session, names: dict, refs: list | None) -> list[dict]:
+    """Who's performing, by name, for performers with something public to show: a group, a business or a
+    creator the public may see. Anyone else is left out."""
+    if not refs:
+        return []
+    creators = {c["id"]: c["name"] for c in public_creators(db)}
+    out = []
+    for ref in refs:
+        kind, ident = ref.get("kind"), ref.get("id")
+        name = creators.get(ident) if kind == "creator" else names.get((kind, ident)) if kind in ("group", "business") else None
+        if name:
+            out.append({"kind": kind, "id": ident, "name": name})
+    return out
+
+
 @router.get("/events/{event_id}")
 def event(event_id: str, db: Session = Depends(get_db)):
     r = db.get(Record, ("events", event_id))
@@ -158,7 +174,8 @@ def event(event_id: str, db: Session = Depends(get_db)):
                for h in r.data.get("history") or []]
     current, _ = _dated(r.data, now_in_town())
     return _event_out(current, names) | {"dates": current["dates"], "history": history,
-                                         "rsvps": _counts_for(_rsvp_counts(db), event_id)}
+                                         "rsvps": _counts_for(_rsvp_counts(db), event_id),
+                                         "performers": _performers(db, names, r.data.get("performers"))}
 
 
 def _rsvp_event(db: Session, event_id: str) -> dict:

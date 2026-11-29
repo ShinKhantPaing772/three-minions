@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Business, Record, User
+from app.services.creators import public_creators
 
 router = APIRouter(tags=["community"])
 
@@ -30,6 +31,7 @@ def _names(db: Session) -> dict:
     names = {("place", p["id"]): (p.get("name"), (p.get("address") or {}).get("street")) for p in places}
     names |= {("business", b.id): (b.name, (b.data.get("address") or {}).get("street")) for b in db.scalars(select(Business))}
     names |= {("group", r.id): (r.data.get("name"), None) for r in _records(db, "groups")}
+    names |= {("creator", c["id"]): (c["name"], None) for c in public_creators(db)}
     names |= {("event", r.id): (r.data.get("title"), None) for r in _records(db, "events")
               if r.data.get("moderation_status") == "approved" and not r.data.get("hidden")}
     return names

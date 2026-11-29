@@ -9,6 +9,8 @@ export type Ev = {
   /** Upcoming dates. A repeating event has several; `starts` is the next one. */
   dates?: { starts: string; ends?: string | null }[];
   venue: Venue; organizer: Ref;
+  /** On an event's own page: who's performing, where they have something public to show. */
+  performers?: { kind: string; id: string; name: string }[];
   /** How many residents said they're going or interested. Totals only. */
   rsvps?: { going: number; interested: number };
 };
