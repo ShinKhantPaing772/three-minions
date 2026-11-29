@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const LINKS: [string, string][] = [["/directory", "Directory"], ["/events", "Events"], ["/board", "Board"],
+const LINKS: [string, string][] = [["/directory", "Directory"], ["/events", "Events"], ["/news", "News"], ["/groups", "Groups"], ["/board", "Board"],
   ["/notices", "Notices"], ["/insights", "What Fergie needs"], ["/demo", "Try the demo"], ["/privacy", "Privacy & terms"]];
 
 export function SiteFooter() {
