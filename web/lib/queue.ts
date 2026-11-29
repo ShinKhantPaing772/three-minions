@@ -1,5 +1,5 @@
 /** The review queue's sections, and what each item asks the admin to decide. */
-import { FEATURES, FIELD_NAMES as EVENT_FIELDS, when } from "@/lib/events";
+import { FEATURES, FIELD_NAMES as EVENT_FIELDS, repeats, when, type Ev } from "@/lib/events";
 
 export type Change = { field: string; old: unknown; new: unknown };
 export type Reason = { code: string; label: string };
@@ -169,6 +169,7 @@ export function eventValue(field: string, v: unknown, organizers: Record<string,
   if (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length)) return "(none)";
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if ((field === "starts" || field === "ends") && typeof v === "string") return when(v);
+  if (field === "recurrence" && typeof v === "object") return repeats({ recurrence: v } as Ev)?.rule ?? "A pattern this site can't read";
   if (field === "features" && Array.isArray(v)) return (v as string[]).map((f) => FEATURES[f] ?? f).join(", ");
   if (field === "tickets" && Array.isArray(v)) return (v as { name: string; price: number }[]).map((t) => `${t.name}: $${t.price}`).join(", ");
   if (field === "organizer" && typeof v === "object") {

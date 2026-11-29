@@ -73,7 +73,7 @@ function NewEvent() {
       </PageHeader>
       {asked && <p className="rounded-md bg-blue-wash px-3 py-2 text-sm text-blue-ink"><strong>The request: </strong>{asked.details}</p>}
       <EventForm key={suggesting ? "suggest" : "add"} initial={{ ...BLANK, ...(from ? { organizer: from } : {}) }} types={shown.types}
-        organizers={shown.organizers} suggesting={suggesting}
+        organizers={shown.organizers} suggesting={suggesting} creating
         submitLabel={admin ? "Publish event" : suggesting ? "Send suggestion" : "Send for review"}
         onSubmit={async (event) => setDone(await api(suggesting ? "/event-suggestions" : "/events",
           { method: "POST", body: JSON.stringify(suggesting ? { event } : { event, request_id: asked ? requestId : null }) }))} />

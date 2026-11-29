@@ -25,6 +25,11 @@ def _matches(rule: dict, day: date) -> bool:
     return False
 
 
+def falls_on(rule: dict, day: date) -> bool:
+    """Whether a repeating event's rule lands on this day (skipped dates and the end date aside)."""
+    return _matches(rule, day)
+
+
 def understood(rule: dict | None) -> bool:
     """False for a pattern we can't work out; such an event keeps its stored date."""
     if not rule:

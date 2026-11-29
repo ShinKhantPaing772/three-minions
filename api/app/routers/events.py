@@ -308,6 +308,7 @@ def create(body: CreateIn, request: Request, user: User = Depends(require_signed
     if datetime.fromisoformat(fields["ends"] or fields["starts"]) < now_in_town():
         raise HTTPException(422, "That time has already passed")
     event_id = f"evt_{secrets.token_hex(4)}"
+    # Only an admin's own event goes live at once. Everyone else's, repeating ones included, waits for an admin.
     if is_admin(user):
         ev.new_event(db, event_id, fields, "admin")
         if body.request_id:
@@ -336,6 +337,8 @@ class EditIn(BaseModel):
 @router.put("/events/{event_id}")
 def edit(event_id: str, body: EditIn, request: Request, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
     record = _managed(db, user, event_id)
+    if body.event.repeat is not None:
+        raise HTTPException(422, ev.REPEAT_ON_CREATE)
     fields = ev.as_fields(body.event)
     ev.check_organizer(db, fields["organizer"])
     # Moving an event to another organizer needs the right to manage that one too.
@@ -501,7 +504,8 @@ def my_request(item_id: str, user: User = Depends(require_signed_in), db: Sessio
     item = _my_waiting_request(db, user, item_id)
     d = item.data
     if d["action"] == "create":
-        event = ev.as_form(d["proposed"])
+        # A new event can still choose how it repeats until an admin decides.
+        event = {**ev.as_form(d["proposed"]), "repeat": ev.repeat_form(d["proposed"].get("recurrence"))}
     else:
         record = ev.get_event(db, d["event_id"])
         event = ev.as_form({**ev.with_place(record.data, ev.venue_name(db, record.data)), **d["proposed"]})
@@ -535,13 +539,15 @@ def change_my_request(item_id: str, body: RequestEdit, request: Request,
             raise HTTPException(403, "You can only add events for a business you own or a group you organize")
         if datetime.fromisoformat(fields["ends"] or fields["starts"]) < now_in_town():
             raise HTTPException(422, "That time has already passed")
-        if ev.as_form(fields) == ev.as_form(d["proposed"]):
+        if ev.as_form(fields) == ev.as_form(d["proposed"]) and fields["recurrence"] == d["proposed"].get("recurrence"):
             raise HTTPException(422, "Nothing has changed")
         new = {"proposed": fields, "event_title": fields["title"], "organizer": fields["organizer"]}
         if not d.get("suggested"):
             item.business_id = fields["organizer"]["id"] if fields["organizer"]["kind"] == "business" else None
     else:
         record = _managed(db, user, d["event_id"])
+        if body.event.repeat is not None:
+            raise HTTPException(422, ev.REPEAT_ON_CREATE)
         if not ev.can_manage(db, user, fields["organizer"]):
             raise HTTPException(403, "You can't move an event to an organizer you don't manage")
         if (record.data.get("version") or 0) != d.get("base_version"):
