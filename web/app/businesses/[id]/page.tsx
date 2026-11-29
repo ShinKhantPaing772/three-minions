@@ -98,7 +98,9 @@ function jsonLd(b: Business) {
   const food = FOOD_TYPES.has(b.schema_type ?? "");
   return {
     "@context": "https://schema.org", "@type": b.schema_type ?? "LocalBusiness", name: b.name,
-    description: b.description, telephone: b.phone ?? undefined, url: b.website ?? undefined,
+    // The listing's note rides along, so an assistant reading only this knows the market moves indoors for winter.
+    description: [b.description, b.data_note].filter(Boolean).join(" ") || undefined,
+    telephone: b.phone ?? undefined, url: b.website ?? undefined,
     priceRange: b.price_level ?? undefined,
     address: { "@type": "PostalAddress", streetAddress: b.address?.street, addressLocality: b.address?.town ?? "Fergie", addressRegion: b.address?.province ?? "ON", addressCountry: "CA" },
     geo: b.geo ? { "@type": "GeoCoordinates", latitude: b.geo.lat, longitude: b.geo.lon } : undefined,

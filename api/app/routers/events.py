@@ -23,20 +23,25 @@ router = APIRouter(tags=["events"])
 
 def _names(db: Session) -> dict:
     town = db.get(Record, ("town", "town"))
-    names = {("place", p["id"]): p["name"] for p in (town.data.get("places", []) if town else [])}
+    places = town.data.get("places", []) if town else []
+    businesses = db.scalars(select(Business)).all()
+    names = {("place", p["id"]): p["name"] for p in places}
     names |= {("group", r.id): r.data.get("name") for r in db.scalars(select(Record).where(Record.collection == "groups"))}
-    names |= {("business", b.id): b.name for b in db.scalars(select(Business))}
+    names |= {("business", b.id): b.name for b in businesses}
     names[("town", "fergie")] = "Town of Fergie"
     # Streets, for venues. These are the same addresses the town map and the directory show.
-    places = town.data.get("places", []) if town else []
     names |= {("street", "place", p["id"]): (p.get("address") or {}).get("street") for p in places}
-    names |= {("street", "business", b.id): (b.data.get("address") or {}).get("street") for b in db.scalars(select(Business))}
+    names |= {("street", "business", b.id): (b.data.get("address") or {}).get("street") for b in businesses}
+    # Step-free access, from the venue's own record: the town's list of places, or the business's premises facts.
+    names |= {("access", "place", p["id"]): p.get("accessible") for p in places}
+    names |= {("access", "business", b.id): (b.data.get("attributes") or {}).get("wheelchair") for b in businesses}
     return names
 
 
 def _venue(names: dict, ref: dict | None) -> dict | None:
     out = _ref(names, ref)
-    return out and {**out, "street": names.get(("street", out.get("kind"), out.get("id")))}
+    kind, key = out and out.get("kind"), out and out.get("id")
+    return out and {**out, "street": names.get(("street", kind, key)), "access": names.get(("access", kind, key))}
 
 
 def _ref(names: dict, ref: dict | None) -> dict | None:

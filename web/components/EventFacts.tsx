@@ -29,6 +29,8 @@ function Fact({ icon, label, badge, wide, strong, children }: {
 }
 
 const big = "font-serif text-xl leading-snug tracking-tight";
+// Same words as the business pages' access facts. An unknown venue shows nothing rather than a guess.
+const ACCESS: Record<string, string> = { yes: "Step-free access", limited: "Partly step-free", no: "Not step-free" };
 
 /** When, where, cost and who: what someone needs to decide whether to go. */
 export function EventFacts({ event: e, ended, organizer }: { event: Ev; ended: boolean; organizer: React.ReactNode }) {
@@ -44,6 +46,8 @@ export function EventFacts({ event: e, ended, organizer }: { event: Ev; ended: b
   const venuePage = venue?.kind === "business" ? `/businesses/${venue.id}` : null;
   // A typed place can differ from the venue's name. A street that only repeats the name adds nothing.
   const street = venue?.street && !e.location_text && venue.street !== venue.name ? venue.street : null;
+  // Only when the event is at the venue itself: a typed place may be somewhere else.
+  const access = venue && !e.location_text ? ACCESS[venue.access ?? ""] : undefined;
 
   return (
     <dl className="grid gap-3 sm:grid-cols-2">
@@ -67,6 +71,7 @@ export function EventFacts({ event: e, ended, organizer }: { event: Ev; ended: b
           {venuePage && !e.location_text ? <Link href={venuePage} className="underline decoration-edge underline-offset-4 hover:decoration-ink">{place}</Link> : place ?? (online ? "Online" : "Place not listed")}
         </span>
         {street && <span className="block text-base text-muted">{street}</span>}
+        {access && <span className="mt-1 block text-base">{access} <span className="text-muted">· from the venue&apos;s listing</span></span>}
         {venuePage && !!e.location_text && <span className="block text-base"><Link href={venuePage} className="link">{venue!.name}</Link></span>}
         {e.attendance_mode === "mixed" && <span className="block text-base">In person or online</span>}
       </Fact>
