@@ -7,6 +7,7 @@ import { BusinessEditProvider, EditableAmenities, EditableContact, EditableHours
 import { Icon } from "@/components/Icon";
 import { AMENITIES, notOffered, offered } from "@/lib/amenities";
 import { OpenBadge } from "@/components/OpenBadge";
+import { ShoutoutForm } from "@/components/ShoutoutForm";
 import { Track } from "@/components/Track";
 import { TownMap } from "@/components/TownMap";
 import { capital, exceptionDay, exceptionHours, languageName, seasonText, seasonWindow, socialLinks, upcomingExceptions } from "@/lib/businessFacts";
@@ -22,9 +23,46 @@ const DAYS: [string, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed",
 const UPDATE_KINDS: Record<string, string> = { announcement: "Announcement", new_in: "New in", hiring: "Hiring", event: "Event", hours_change: "Hours change" };
 const postedOn = (u: OwnerUpdate) => dateTime(u.created.slice(0, 10));
 
+type Shoutout = { id: string; text: string; created: string; author: string };
+const SHOWN_SHOUTOUTS = 4;
+
 async function load(id: string) {
   const [b, facts] = await Promise.all([serverApiIfFound<Business>(`/businesses/${id}`), serverApiIfFound<Facts>(`/businesses/${id}/facts`)]);
   return b && facts ? ([b, facts] as const) : null;
+}
+
+function ShoutoutItem({ s }: { s: Shoutout }) {
+  return (
+    <li className="space-y-1 py-3 first:pt-0 last:pb-0">
+      <p className="text-ink">&ldquo;{s.text}&rdquo;</p>
+      <p className="meta">{s.author}, {dateTime(s.created.slice(0, 10))}</p>
+    </li>
+  );
+}
+
+/** What residents say they like, newest first. Words only: no stars, no scores, and nothing here changes the directory's order. */
+function Shoutouts({ b, items }: { b: Business; items: Shoutout[] }) {
+  const first = items.slice(0, SHOWN_SHOUTOUTS), rest = items.slice(SHOWN_SHOUTOUTS);
+  return (
+    <section className="card space-y-3 text-sm" aria-labelledby="shoutouts-heading">
+      <div>
+        <h2 id="shoutouts-heading" className="section-title">Shoutouts from neighbours</h2>
+        <span className="meta mt-1 block">Each one is checked by an admin. Not ratings: nothing here is scored or ranked.</span>
+      </div>
+      {items.length ? (
+        <>
+          <ul className="divide-y divide-line">{first.map((s) => <ShoutoutItem key={s.id} s={s} />)}</ul>
+          {rest.length > 0 && (
+            <details className="group">
+              <summary className="link cursor-pointer list-none">Show {rest.length} more</summary>
+              <ul className="mt-3 divide-y divide-line border-t border-line pt-3">{rest.map((s) => <ShoutoutItem key={s.id} s={s} />)}</ul>
+            </details>
+          )}
+        </>
+      ) : <p className="text-muted">No shoutouts yet.</p>}
+      {b.status !== "closed" && <ShoutoutForm businessId={b.id} name={b.name} />}
+    </section>
+  );
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -256,7 +294,10 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   const data = await load((await params).id);
   if (!data) notFound();
   const [b, facts] = data;
-  const town = b.geo ? await serverApi<{ places: MapPlace[] }>("/town").catch(() => null) : null;
+  const [town, shoutouts] = await Promise.all([
+    b.geo ? serverApi<{ places: MapPlace[] }>("/town").catch(() => null) : null,
+    serverApi<{ items: Shoutout[] }>(`/businesses/${b.id}/shoutouts`).then((r) => r.items).catch(() => [] as Shoutout[]),
+  ]);
   const mapUrl = b.geo ? `https://www.openstreetmap.org/?mlat=${b.geo.lat}&mlon=${b.geo.lon}#map=18/${b.geo.lat}/${b.geo.lon}` : null;
 
   const now = { description: b.description ?? null, phone: b.phone ?? null, website: b.website ?? null, booking_url: b.booking_url ?? null,
@@ -301,6 +342,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           <Deals deals={b.live_deals ?? []} facts={facts} />
           <EditableAmenities><Amenities b={b} facts={facts} /></EditableAmenities>
           <About b={b} facts={facts} />
+          <Shoutouts b={b} items={shoutouts} />
           <section className="card space-y-2 text-sm">
             <h2 className="section-title">Where</h2>
             <p>{b.address?.street}, Fergie</p>
