@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { items } = await serverApi<{ items: { id: string; last_updated?: string }[] }>("/businesses?limit=100");
-  const fixed = ["", "/directory", "/events", "/news", "/groups", "/artists", "/board", "/notices", "/insights", "/privacy"].map((p) => ({ url: `${SITE_URL}${p}` }));
+  const fixed = ["", "/directory", "/events", "/news", "/groups", "/artists", "/board", "/notices", "/insights", "/ai", "/privacy"].map((p) => ({ url: `${SITE_URL}${p}` }));
   const [notices, report, events] = await Promise.all([serverApi<{ active: Notice[]; upcoming?: Notice[] }>("/notices"), serverApi<Gaps>("/insights/gaps"), serverApi<{ id: string }[]>("/events")]);
   const creators = await serverApi<{ id: string }[]>("/creators");
   const details = [...[...notices.active, ...(notices.upcoming ?? [])].map((n) => `/notices/${n.id}`), ...report.gaps.map(gapPath), ...events.map((e) => `/events/${e.id}`), ...creators.map((c) => `/artists/${c.id}`)].map((p) => ({ url: `${SITE_URL}${p}` }));

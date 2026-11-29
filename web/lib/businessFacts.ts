@@ -41,10 +41,6 @@ export const upcomingExceptions = (b: Business, today: string, limit = 8): Hours
   [...(b.hours_exceptions ?? [])].filter((e) => e.date >= today && inSeason(b.seasonal, e.date))
     .sort((a, c) => a.date.localeCompare(c.date)).slice(0, limit);
 
-export function exceptionHours(e: HoursException): string {
-  if (e.closed || !e.hours?.length) return "Closed";
-  return e.hours.map(([o, c]) => `${o}–${c}`).join(", ");
-}
 export const exceptionDay = (e: HoursException) => printDay(e.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
 const SOCIAL: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", x: "X", twitter: "X", tiktok: "TikTok", youtube: "YouTube", linkedin: "LinkedIn" };

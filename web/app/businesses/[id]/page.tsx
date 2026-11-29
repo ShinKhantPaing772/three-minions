@@ -6,12 +6,13 @@ import { BusinessActions } from "@/components/BusinessActions";
 import { BusinessEditProvider, EditableAmenities, EditableContact, EditableHours, EditableText, EditBar } from "@/components/BusinessEdit";
 import { Icon } from "@/components/Icon";
 import { AMENITIES, notOffered, offered } from "@/lib/amenities";
-import { OpenBadge } from "@/components/OpenBadge";
 import { Reactions, ReactionsProvider } from "@/components/Reactions";
 import { ShoutoutForm } from "@/components/ShoutoutForm";
 import { Track } from "@/components/Track";
 import { TownMap } from "@/components/TownMap";
-import { capital, exceptionDay, exceptionHours, languageName, seasonText, seasonWindow, socialLinks, upcomingExceptions } from "@/lib/businessFacts";
+import { VisitPanel } from "@/components/VisitPanel";
+import { clockRanges, daysAway } from "@/lib/clock";
+import { capital, exceptionDay, languageName, seasonText, seasonWindow, socialLinks, upcomingExceptions } from "@/lib/businessFacts";
 import { townToday } from "@/lib/eventRange";
 import { dateTime } from "@/lib/format";
 import { fromSquare, type MapPlace } from "@/lib/geo";
@@ -125,23 +126,62 @@ function amenityFeatures(b: Business) {
   return list.length ? list : undefined;
 }
 
-/** Access, food and comfort, from the premises facts, with where they came from. Unknown ones aren't listed. */
-function Amenities({ b, facts }: { b: Business; facts: Facts }) {
+/** Each group of amenities has a colour and a drawing. Its name and every item are always written. */
+const GROUP_LOOKS: Record<string, { tone: string; icon: React.ComponentProps<typeof Icon>["name"] }> = {
+  Access: { tone: "know-access", icon: "wheelchair" }, Food: { tone: "know-food", icon: "cutlery" },
+  Comfort: { tone: "know-comfort", icon: "chair" }, Service: { tone: "know-service", icon: "bag" },
+};
+
+function KnowBox({ tone, icon, title, children }: { tone: string; icon: React.ComponentProps<typeof Icon>["name"]; title: string; children: React.ReactNode }) {
+  return (
+    <div className={`${tone} space-y-2 rounded-lg bg-[var(--kind-wash)] p-3`}>
+      <h3 className="flex items-center gap-2 font-semibold text-[var(--kind-ink)]"><Icon name={icon} size={18} />{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+const ITEM = "rounded-md border border-line bg-surface px-2.5 py-1 text-ink";
+
+/** Access, food, comfort and ways to pay, from the premises facts, with where they came from. Unknown ones aren't listed. */
+function GoodToKnow({ b, facts }: { b: Business; facts: Facts }) {
   const yes = offered(b.attributes), no = notOffered(b.attributes);
   const note = typeof b.attributes?.wheelchair_note === "string" ? b.attributes.wheelchair_note : null;
-  if (!yes.length && !no.length && !note) return null;
+  const premises = yes.length > 0 || no.length > 0 || !!note;
+  if (!premises && !b.payment?.length) return null;
   const from = facts.sources.attributes ?? (b.attributes?.attributes_source
     ? { source: String(b.attributes.attributes_source), as_of: String(b.attributes.attributes_as_of ?? "") } : null);
+  // The access note belongs with Access, even when nothing in that group is offered.
+  const groups = Object.keys(GROUP_LOOKS).filter((g) => yes.some((k) => AMENITIES[k].group === g) || (g === "Access" && note));
   return (
-    <section className="card space-y-3 text-sm">
-      <div>
-        <h2 className="section-title">Access and amenities</h2>
-        {from && <span className="meta mt-1 block">{from.source}{from.as_of ? `, ${from.as_of}` : ""}</span>}
+    <section className="card space-y-3 text-sm" aria-labelledby="good-to-know">
+      <h2 id="good-to-know" className="section-title">Good to know</h2>
+      <div className="grid items-start gap-3 sm:grid-cols-2">
+        {groups.map((g) => (
+          <KnowBox key={g} tone={GROUP_LOOKS[g].tone} icon={GROUP_LOOKS[g].icon} title={g}>
+            <ul aria-label={`${g} offered`} className="flex flex-wrap gap-1.5">
+              {yes.filter((k) => AMENITIES[k].group === g).map((k) => <li key={k} className={ITEM}>{AMENITIES[k].label}</li>)}
+            </ul>
+            {g === "Access" && note && <p className="text-ink">{note}</p>}
+          </KnowBox>
+        ))}
+        {!!b.payment?.length && (
+          <KnowBox tone="know-pay" icon="card" title="Pays with">
+            <ul aria-label="Ways to pay" className="flex flex-wrap gap-1.5">{b.payment.map((p) => <li key={p} className={ITEM}>{capital(p)}</li>)}</ul>
+          </KnowBox>
+        )}
       </div>
-      {yes.length > 0 && <ul aria-label="Offered" className="flex flex-wrap gap-2">{yes.map((k) => <li key={k} className="tag tag-green !text-sm">{AMENITIES[k].label}</li>)}</ul>}
-      {note && <p>{note}</p>}
-      {no.length > 0 && <p><span className="text-muted">Not offered: </span>{no.map((k) => AMENITIES[k].label).join(", ")}</p>}
-      <p className="meta">Anything not listed isn&apos;t known yet. Call ahead if you need to be sure.</p>
+      {no.length > 0 && (
+        // Grey, not red: it's a plain fact, not a warning.
+        <div className="space-y-1.5">
+          <h3 className="font-medium text-muted">Not offered</h3>
+          <ul aria-label="Not offered" className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
+            {no.map((k) => <li key={k} className="flex items-center gap-1"><Icon name="cross" size={12} />{AMENITIES[k].label}</li>)}
+          </ul>
+        </div>
+      )}
+      {premises && <p className="text-xs text-muted">Anything not listed isn&apos;t known yet. Call ahead if you need to be sure.</p>}
+      {premises && from && <span className="block text-xs text-muted">Access and amenities: {from.source}{from.as_of ? ` · ${dateTime(from.as_of)}` : ""}</span>}
     </section>
   );
 }
@@ -149,14 +189,14 @@ function Amenities({ b, facts }: { b: Business; facts: Facts }) {
 function Source({ facts, field }: { facts: Facts; field: string }) {
   const s = facts.sources[field];
   if (!s) return null;
-  return <span className="meta mt-1 block font-normal tracking-normal">{s.source}, {s.as_of}</span>;
+  return <span className="mt-1 block font-sans text-xs font-normal normal-case tracking-normal text-muted">{capital(s.source)} · {dateTime(s.as_of)}</span>;
 }
 
 /** Facts that came with the listing without a source or date say so, in one line, rather than showing a made-up one. */
 function Unsourced({ facts, fields }: { facts: Facts; fields: [string, string][] }) {
   const missing = fields.filter(([f]) => !facts.sources[f]).map(([, label]) => label);
   if (!missing.length) return null;
-  return <p className="meta">{capital(missing.join(", "))}: came with the listing, with no source or date recorded.</p>;
+  return <p className="text-xs text-muted">No source or date recorded for: {missing.join(", ")}.</p>;
 }
 
 const ABOUT_LABELS: Record<string, string> = { cuisine: "food", languages: "languages", area_served: "area served",
@@ -164,10 +204,14 @@ const ABOUT_LABELS: Record<string, string> = { cuisine: "food", languages: "lang
   social: "online accounts", history: "history" };
 
 /** Everything else the listing says about the business, each with its source where one was recorded. */
-function About({ b, facts }: { b: Business; facts: Facts }) {
+function QuickFacts({ b, facts }: { b: Business; facts: Facts }) {
   const links = socialLinks(b);
   const rows: { field: string; label: string; value: React.ReactNode }[] = [];
-  if (b.cuisine?.length) rows.push({ field: "cuisine", label: "Food", value: b.cuisine.map(capital).join(", ") });
+  // A word the page heading already says, such as "Bakery" on a bakery, isn't said again.
+  const heading = b.subcategory?.toLowerCase();
+  const unsaid = (words?: string[] | null) => (words ?? []).filter((w) => capital(w).toLowerCase() !== heading);
+  const cuisine = unsaid(b.cuisine), tags = unsaid(b.tags);
+  if (cuisine.length) rows.push({ field: "cuisine", label: "Food", value: cuisine.map(capital).join(", ") });
   if (b.languages?.length) rows.push({ field: "languages", label: "Languages spoken", value: b.languages.map(languageName).join(", ") });
   if (b.area_served) rows.push({ field: "area_served", label: "Serves", value: b.area_served });
   if (b.accepting_new_patients != null) rows.push({ field: "accepting_new_patients", label: "New patients",
@@ -175,20 +219,20 @@ function About({ b, facts }: { b: Business; facts: Facts }) {
   if (b.credentials?.length) rows.push({ field: "credentials", label: "Credentials",
     value: <ul className="space-y-0.5">{b.credentials.map((c) => <li key={c}>{c}</li>)}</ul> });
   if (b.founded_year) rows.push({ field: "founded_year", label: "Founded", value: b.founded_year });
-  if (b.tags?.length) rows.push({ field: "tags", label: "Known for",
-    value: <ul className="flex flex-wrap gap-1.5">{b.tags.map((t) => <li key={t} className="tag tag-plain">{t}</li>)}</ul> });
+  if (tags.length) rows.push({ field: "tags", label: "Known for",
+    value: <ul className="flex flex-wrap gap-1.5">{tags.map((t) => <li key={t} className="tag tag-plain">{t}</li>)}</ul> });
   if (links.length) rows.push({ field: "social", label: "Elsewhere online", value: (
     <span className="flex flex-wrap gap-x-4 gap-y-1">{links.map((l) => <a key={l.url} href={l.url} rel="noopener" className="link">{l.label}</a>)}</span>) });
   const history = [...(b.history ?? [])].sort((x, y) => x.year - y.year);
   if (!rows.length && !history.length) return null;
   const shown = [...rows.map((r) => r.field), ...(history.length ? ["history"] : [])];
   return (
-    <section className="card space-y-3 text-sm">
-      <h2 className="section-title">About</h2>
+    <section className="card space-y-3 text-sm" aria-labelledby="quick-facts">
+      <h2 id="quick-facts" className="section-title">Quick facts</h2>
       {rows.length > 0 && (
         <dl className="divide-y divide-line">
           {rows.map((r) => (
-            <div key={r.field} className="grid gap-1 py-2 first:pt-0 sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:gap-3">
+            <div key={r.field} className="space-y-0.5 py-2 first:pt-0">
               <dt className="text-muted">{r.label}</dt>
               <dd className="min-w-0 break-words text-ink">{r.value}<Source facts={facts} field={r.field} /></dd>
             </div>
@@ -236,7 +280,7 @@ function SpecialHours({ b, facts }: { b: Business; facts: Facts }) {
             {days.map((e) => (
               <li key={e.date} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
                 <span>{exceptionDay(e)}{e.note && <span className="block text-xs text-muted">{e.note}</span>}</span>
-                <span className="tabular-nums">{exceptionHours(e)}</span>
+                <span className="tabular-nums">{e.closed || !e.hours?.length ? "Closed" : clockRanges(e.hours)}</span>
               </li>
             ))}
           </ul>
@@ -248,51 +292,78 @@ function SpecialHours({ b, facts }: { b: Business; facts: Facts }) {
   );
 }
 
+/** Each type of update has a colour and a drawing, beside its name in words. */
+const UPDATE_LOOKS: Record<string, { tone: string; icon: React.ComponentProps<typeof Icon>["name"] }> = {
+  new_in: { tone: "update-new", icon: "plus" }, announcement: { tone: "update-announcement", icon: "megaphone" },
+  hiring: { tone: "update-hiring", icon: "people" }, event: { tone: "update-event", icon: "calendar" },
+};
+const OTHER_UPDATE = { tone: "update-other", icon: "arrow" as const };
+
+function UpdateItem({ u, latest = false }: { u: OwnerUpdate; latest?: boolean }) {
+  const look = UPDATE_LOOKS[u.kind] ?? OTHER_UPDATE;
+  return (
+    <li className={`${look.tone} space-y-1.5 rounded-r-lg border-l-4 border-[var(--kind-ink)] pl-4 pr-3 ${latest ? "bg-[var(--kind-wash)] py-3" : "py-1"}`}>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--kind-ink)]">
+          <Icon name={look.icon} size={15} />{UPDATE_KINDS[u.kind] ?? u.kind}
+        </span>
+        <span className="text-sm text-body">{postedOn(u)}</span>
+      </p>
+      <p className={latest ? "text-lg font-medium leading-snug text-ink" : "text-base text-ink"}>{u.text}</p>
+      {u.url && <a href={u.url} rel="noopener" className="link">More from the owner</a>}
+      {/* An owner looking at their own update sees the totals as a small label, not as buttons. */}
+      <div className="[&>p]:inline-block [&>p]:rounded-full [&>p]:border [&>p]:border-line [&>p]:bg-surface [&>p]:px-2.5">
+        <Reactions targetKind="business_update" id={u.id} counts={u.reactions} />
+      </div>
+    </li>
+  );
+}
+
 /** The verified owner's own posts, in their words, newest first. Hours changes sit with the hours instead. */
 function Updates({ updates }: { updates: OwnerUpdate[] }) {
   if (!updates.length) return null;
+  const [latest, ...older] = updates;
   return (
-    <section className="card space-y-3 text-sm">
+    <section className="card space-y-3 text-sm" aria-labelledby="whats-new">
       <div>
-        <h2 className="section-title">Updates from the owner</h2>
-        <span className="meta mt-1 block">Posted by the verified owner</span>
+        <h2 id="whats-new" className="section-title">What&apos;s new</h2>
+        <span className="mt-1 block text-xs text-muted">Posted by the verified owner</span>
       </div>
       <ReactionsProvider targetKind="business_update" ids={updates.map((u) => u.id)}>
-      <ul className="divide-y divide-line">
-        {updates.map((u) => (
-          <li key={u.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
-            <p className="meta"><span className="tag tag-plain mr-2">{UPDATE_KINDS[u.kind] ?? u.kind}</span>{postedOn(u)}</p>
-            <p>{u.text}</p>
-            {u.url && <a href={u.url} rel="noopener" className="link">More from the owner</a>}
-            <Reactions targetKind="business_update" id={u.id} counts={u.reactions} />
-          </li>
-        ))}
-      </ul>
+        <ul><UpdateItem u={latest} latest /></ul>
+        {older.length > 0 && (
+          <details className="group">
+            <summary className="chip cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">Show {older.length} more</span><span className="hidden group-open:inline">Hide older updates</span>
+              <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-180">▾</span>
+            </summary>
+            <ul className="mt-3 space-y-4">{older.map((u) => <UpdateItem key={u.id} u={u} />)}</ul>
+          </details>
+        )}
       </ReactionsProvider>
     </section>
   );
 }
 
 /** Only the deals running today, each with its end date and a link to the business's own page for it. */
-function Deals({ deals, facts }: { deals: Deal[]; facts: Facts }) {
-  if (!deals.length) return null;
+function Offers({ deals, facts }: { deals: Deal[]; facts: Facts }) {
   return (
-    <section className="card space-y-3 text-sm">
-      <div>
-        <h2 className="section-title">Deals</h2>
-        <Source facts={facts} field="deals" />
-      </div>
+    <section aria-labelledby="offers" className="offer-panel space-y-3 rounded-xl border-2 border-[var(--kind-ink)] bg-[var(--kind-wash)] p-5 sm:p-6">
+      <h2 id="offers" className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-[var(--kind-ink)]">
+        <Icon name="ticket" size={18} />{deals.length === 1 ? "Current offer" : "Current offers"}
+      </h2>
       <ul className="space-y-3">
         {deals.map((d) => (
           <li key={`${d.text}-${d.starts ?? ""}`} className="space-y-1">
-            <p>{d.text}</p>
-            <p className="meta">
+            <p className="font-serif text-2xl leading-snug tracking-tight text-ink">{d.text}</p>
+            <p className="text-sm text-body">
               {d.ends ? `Until ${dateTime(d.ends)}` : "Ongoing"}
               {d.url && <> · <a href={d.url} rel="noopener" className="link">Details</a></>}
             </p>
           </li>
         ))}
       </ul>
+      <Source facts={facts} field="deals" />
     </section>
   );
 }
@@ -305,6 +376,14 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
     b.geo ? serverApi<{ places: MapPlace[] }>("/town").catch(() => null) : null,
     serverApi<{ items: Shoutout[] }>(`/businesses/${b.id}/shoutouts`).then((r) => r.items).catch(() => [] as Shoutout[]),
   ]);
+  const today = townToday();
+  const deals = b.status === "closed" ? [] : b.live_deals ?? [];
+  // Calling leads only when someone's likely to answer, or when we can't say whether they're open.
+  const callFirst = b.status !== "closed" && b.open_now !== false;
+  // The day the weekly table should point to. A special day has its own hours, so the table isn't marked for it.
+  const nextDay = b.visit?.opens?.slice(0, 10);
+  const nextWeekday = nextDay && daysAway(today, nextDay) > 0 && daysAway(today, nextDay) < 7 && !b.hours_exceptions?.some((e) => e.date === nextDay)
+    ? DAYS[(new Date(`${nextDay}T12:00:00Z`).getUTCDay() + 6) % 7][0] : null;
   const mapUrl = b.geo ? `https://www.openstreetmap.org/?mlat=${b.geo.lat}&mlon=${b.geo.lon}#map=18/${b.geo.lat}/${b.geo.lon}` : null;
 
   const now = { description: b.description ?? null, phone: b.phone ?? null, website: b.website ?? null, booking_url: b.booking_url ?? null,
@@ -317,59 +396,36 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       <header className="rise space-y-4 border-b border-line pb-8">
         <p className="eyebrow">{[b.subcategory, b.address?.neighbourhood?.replace("-", " ")].filter(Boolean).join(" · ")}</p>
         <h1 className="page-title">{b.name}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <OpenBadge b={b} />
-          {b.claim_status === "verified" && <span className="tag tag-blue">Run by a verified owner</span>}
-        </div>
+        {b.claim_status === "verified" && <p><span className="tag tag-blue">Run by a verified owner</span></p>}
         {b.data_note && <p className="w-fit rounded-md bg-yellow-wash px-3 py-2 text-sm font-medium text-yellow-ink">Note: {b.data_note}</p>}
-        <EditableContact>
-        <div className="flex flex-wrap gap-2 pt-2">
-          {b.phone && <a data-contact="call" href={`tel:${b.phone}`} className="btn btn-primary"><Icon name="phone" />Call {b.phone}</a>}
-          {b.website && <a data-contact="website" href={b.website} rel="noopener" className="btn btn-secondary"><Icon name="globe" />Website</a>}
-          {b.booking_url && <a data-contact="booking" href={b.booking_url} rel="noopener" className="btn btn-secondary"><Icon name="calendar" />Book</a>}
-          {mapUrl && <a data-contact="directions" href={mapUrl} rel="noopener" className="btn btn-secondary"><Icon name="pin" />Map</a>}
-        </div>
-        </EditableContact>
       </header>
 
       <div className="grid items-start gap-4 md:grid-cols-5">
-        <div className="min-w-0 space-y-4 md:col-span-3">
-          <EditableText field="description" label="Description" maxLength={2000} hint="What you sell or do, in a few sentences.">
-            {b.description && <div className="card"><p>{b.description}</p><Source facts={facts} field="description" /></div>}
-          </EditableText>
-          <EditableText field="owner_text" label="A message from you" maxLength={2000} rows={3} hint="Shown as &quot;From the owner&quot; with today's date. Leave it empty to show no message.">
-            {b.owner_content?.text && (
-              <blockquote className="card bg-bone">
-                <p className="font-serif text-xl leading-snug tracking-tight text-ink">{b.owner_content.text}</p>
-                <footer className="meta mt-3">From the owner, {b.owner_content.edited}</footer>
-              </blockquote>
-            )}
-          </EditableText>
-          <Updates updates={b.updates ?? []} />
-          <Deals deals={b.live_deals ?? []} facts={facts} />
-          <EditableAmenities><Amenities b={b} facts={facts} /></EditableAmenities>
-          <About b={b} facts={facts} />
-          <Shoutouts b={b} items={shoutouts} />
-          <section className="card space-y-2 text-sm">
-            <h2 className="section-title">Where</h2>
-            <p>{b.address?.street}, Fergie</p>
-            <Source facts={facts} field="address" />
-            {b.payment?.length ? <p>Pays with: {b.payment.join(", ")}</p> : null}
-            {b.geo && (
-              <div className="space-y-3 pt-2">
-                <p className="font-medium text-ink">{fromSquare(b.geo)}</p>
-                <TownMap single businesses={[b]} places={town?.places ?? []} />
-                <Link href={`/directory?view=map&focus=${b.id}`} className="btn btn-secondary">See it on the town map</Link>
+        <div className={`min-w-0 ${deals.length ? "md:col-span-3" : "md:col-span-5"}`}>
+          <VisitPanel b={b} today={today}>
+            <EditableContact>
+              <div className="flex flex-wrap gap-2">
+                {b.phone && <a data-contact="call" href={`tel:${b.phone}`} className={`btn ${callFirst ? "btn-primary" : "btn-secondary"}`}><Icon name="phone" />Call {b.phone}</a>}
+                {mapUrl && <a data-contact="directions" href={mapUrl} rel="noopener" className="btn btn-secondary"><Icon name="pin" />Map</a>}
+                {b.website && <a data-contact="website" href={b.website} rel="noopener" className="btn btn-secondary"><Icon name="globe" />Website</a>}
+                {b.booking_url && <a data-contact="booking" href={b.booking_url} rel="noopener" className="btn btn-secondary"><Icon name="calendar" />Book</a>}
               </div>
-            )}
-          </section>
+            </EditableContact>
+          </VisitPanel>
         </div>
+        {deals.length > 0 && <div className="min-w-0 md:col-span-2"><Offers deals={deals} facts={facts} /></div>}
+      </div>
 
-        <EditableHours>
-        <section className="card space-y-3 md:col-span-2">
-          <div>
-            <h2 className="section-title">Hours</h2>
-            <Source facts={facts} field="hours" />
+      {/* On a wide screen the reading is on the left and the practical things on the right, so neither column
+          runs on alone. On a phone the columns dissolve into one list, and the order numbers put hours first. */}
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-5 md:items-start">
+        <div className="contents md:order-last md:col-span-2 md:block md:min-w-0 md:space-y-4">
+          <div id="hours" className="order-1 min-w-0 scroll-mt-36">
+            <EditableHours>
+            <section className="card space-y-3">
+              <div>
+                <h2 className="section-title">Hours</h2>
+                <Source facts={facts} field="hours" />
           </div>
           {b.hours_note && <p className="text-sm">{b.hours_note}</p>}
           {b.today.note && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm font-medium text-yellow-ink">Today: {b.today.note}</p>}
@@ -380,19 +436,63 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           ))}
           {b.hours ? (
             <table className="w-full text-sm tabular-nums">
+              <caption className="sr-only">Usual weekly hours</caption>
               <tbody className="divide-y divide-line">
-                {DAYS.map(([d, label]) => (
-                  <tr key={d} className={d === b.today.day ? "font-semibold text-ink" : ""}>
-                    <th scope="row" className="py-1.5 pr-3 text-left font-[inherit]">{label}</th>
-                    <td className="py-1.5 text-right">{b.hours?.[d]?.length ? b.hours[d].map(([o, c]) => `${o}–${c}`).join(", ") : "Closed"}</td>
-                  </tr>
-                ))}
+                {DAYS.map(([d, label]) => {
+                  const mark = d === b.today.day ? "Today" : d === nextWeekday ? "Opens next" : null;
+                  return (
+                    <tr key={d} className={d === b.today.day ? "bg-bone font-semibold text-ink" : d === nextWeekday ? "font-semibold text-ink" : ""}>
+                      <th scope="row" className="px-2 py-2 text-left font-[inherit]">
+                        {label}{mark && <span className={`tag ml-2 ${mark === "Today" ? "tag-plain !bg-surface" : "tag-green"}`}>{mark}</span>}
+                      </th>
+                      <td className="px-2 py-2 text-right">{b.hours?.[d]?.length ? clockRanges(b.hours[d]) : "Closed"}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : <p className="text-sm text-muted">Hours not known.</p>}
           {b.status !== "closed" && <SpecialHours b={b} facts={facts} />}
         </section>
         </EditableHours>
+          </div>
+          <div className="order-5 min-w-0">
+            <section className="card space-y-2 text-sm">
+              <h2 className="section-title">Location</h2>
+              <p>{b.address?.street}, Fergie</p>
+              <Source facts={facts} field="address" />
+              {b.geo && (
+                <div className="space-y-3 pt-2">
+                  <p className="font-medium text-ink">{fromSquare(b.geo)}</p>
+                  <TownMap single businesses={[b]} places={town?.places ?? []} />
+                  <Link href={`/directory?view=map&focus=${b.id}`} className="btn btn-secondary">See it on the town map</Link>
+                </div>
+              )}
+            </section>
+          </div>
+          <div className="order-6 min-w-0 empty:hidden"><QuickFacts b={b} facts={facts} /></div>
+        </div>
+
+        <div className="contents md:col-span-3 md:block md:min-w-0 md:space-y-4">
+          <section className="card order-2 min-w-0 space-y-4" aria-labelledby="about">
+            <h2 id="about" className="section-title">About</h2>
+            <EditableText field="description" label="Description" maxLength={2000} hint="What you sell or do, in a few sentences.">
+              {b.description && <div><p>{b.description}</p><Source facts={facts} field="description" /></div>}
+            </EditableText>
+            <EditableText field="owner_text" label="A message from you" maxLength={2000} rows={3} hint="Shown as &quot;From the owner&quot; with today's date. Leave it empty to show no message.">
+              {b.owner_content?.text && (
+                <blockquote className="space-y-1 border-l-4 border-edge pl-4">
+                  <p className="text-sm font-semibold text-ink">From the owner</p>
+                  <p className="text-sm">{b.owner_content.text}</p>
+                  {b.owner_content.edited && <footer className="text-xs text-muted">{dateTime(b.owner_content.edited)}</footer>}
+                </blockquote>
+              )}
+            </EditableText>
+          </section>
+          <div className="order-3 min-w-0 empty:hidden"><Updates updates={b.updates ?? []} /></div>
+          <div className="order-4 min-w-0 empty:hidden"><EditableAmenities><GoodToKnow b={b} facts={facts} /></EditableAmenities></div>
+          <div className="order-7 min-w-0"><Shoutouts b={b} items={shoutouts} /></div>
+        </div>
       </div>
 
       <Track event="page_view" businessId={b.id} />

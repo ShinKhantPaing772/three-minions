@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import admin, assistant, auth, board, businesses, claims, community, creators, decisions, events, insights, owner, reactions, shoutouts, town
+from app.routers import admin, assistant, auth, board, businesses, claims, community, creators, decisions, events, insights, mcp, owner, reactions, shoutouts, town
 
 app = FastAPI(title="Fergie Portal API", version="0.1.0")
 
@@ -16,6 +16,9 @@ app.add_middleware(
 
 for r in (admin, assistant, auth, board, businesses, claims, community, creators, decisions, events, insights, owner, reactions, shoutouts, town):
     app.include_router(r.router, prefix="/api/v1")
+
+# MCP lives at /mcp, the short address people type into their AI app (see app/routers/mcp.py).
+app.include_router(mcp.router)
 
 
 @app.get("/health")

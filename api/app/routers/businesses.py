@@ -11,7 +11,7 @@ from app.models import Business, Record, User
 from app.services import amenities as amenity_rules
 from app.services.business_posts import live_deals, owner_posts
 from app.services.facts import without_accounts
-from app.services.hours import now_in_town, open_now, today_hours
+from app.services.hours import now_in_town, open_now, today_hours, visit
 
 router = APIRouter(tags=["directory"])
 
@@ -139,6 +139,7 @@ def get_business(business_id: str, request: Request, viewer: User | None = Depen
         raise HTTPException(404, "No business with that id")
     out = public_business(b, viewer, db)
     out.update(owner_posts(db, b.id, b.data))
+    out["visit"] = visit(b.data)
     if is_admin(viewer):
         out["claim"] = b.data.get("claim")
     return out
