@@ -1,3 +1,5 @@
+from app.db import SessionLocal
+from app.models import BoardPost
 from tests.conftest import token
 
 
@@ -146,3 +148,39 @@ def test_deleted_reply_stays_deleted_after_reports(client):
     assert client.post(f"/api/v1/admin/queue/{item['id']}/decision", headers=admin,
                        json={"decision": "reject", "reason_code": "no_rule"}).status_code == 200
     assert all(x["id"] != rid or x["deleted"] for x in client.get(f"/api/v1/board/{post['id']}").json()["replies"])
+
+
+def test_board_orders_new_approvals_by_when_they_were_published(client):
+    resident, admin = token(client, "resident"), token(client, "admin")
+    pid = client.post("/api/v1/board", headers=resident,
+                      json={"kind": "general", "title": "Waited a long time", "body": "Written weeks ago."}).json()["id"]
+    # As if it had been waiting for review since before every post now on the board.
+    with SessionLocal() as db:
+        db.get(BoardPost, pid).created = "2026-01-05T09:00"
+        db.commit()
+    assert client.post(f"/api/v1/admin/queue/post:{pid}/decision", headers=admin,
+                       json={"decision": "approve"}).status_code == 200
+    first = client.get("/api/v1/board?limit=1").json()["items"][0]
+    assert first["id"] == pid
+    assert first["created"] == "2026-01-05T09:00"          # still says when it was written
+    assert first["published"] > first["created"]
+
+
+def test_posts_without_a_publish_time_keep_their_written_order(client):
+    items = client.get("/api/v1/board?limit=100").json()["items"]
+    older = [p["created"] for p in items if p["published"] is None]
+    assert older == sorted(older, reverse=True)
+
+
+def test_every_approved_post_is_on_exactly_one_page(client):
+    total = client.get("/api/v1/board?limit=1").json()["total"]
+    seen = [p["id"] for offset in range(0, total, 20)
+            for p in client.get(f"/api/v1/board?limit=20&offset={offset}").json()["items"]]
+    assert len(seen) == total == len(set(seen))
+
+
+def test_board_says_which_posts_the_admin_wrote(client):
+    assert client.get("/api/v1/board/post_002").json()["from_admin"] is True
+    resident = client.get("/api/v1/board/post_081").json()
+    assert resident["from_admin"] is False
+    assert not {"author_user_id", "user_id", "email"} & set(resident)

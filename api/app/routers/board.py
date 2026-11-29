@@ -23,11 +23,23 @@ def _names(db: Session, ids: set[str]) -> dict[str, str]:
     return {u.id: u.display_name for u in users}
 
 
-def _post_out(p: BoardPost, names: dict) -> dict:
+def _admins(db: Session, ids: set[str]) -> set[str]:
+    users = db.scalars(select(User).where(User.id.in_(ids))).all() if ids else []
+    return {u.id for u in users if is_admin(u)}
+
+
+def _on_board_since(p: BoardPost) -> str:
+    """When the post appeared on the board. Posts approved before this was recorded keep the time they were written."""
+    return p.data.get("published") or p.created
+
+
+def _post_out(p: BoardPost, names: dict, admins: set[str] = frozenset()) -> dict:
     d = p.data
     return {"id": p.id, "kind": p.kind, "title": d.get("title"), "body": d.get("body"),
             "neighbourhood": d.get("neighbourhood"), "links": d.get("links") or [], "created": p.created,
             "status": p.status, "author": names.get(p.author_user_id, "A neighbour"),
+            # So pages can tell a neighbour's road closure from one the town's admin posted.
+            "published": d.get("published"), "from_admin": p.author_user_id in admins,
             "posting_as": d.get("posting_as"), "reply_count": d.get("reply_count", 0),
             "reaction_counts": d.get("reaction_counts") or {}}
 
@@ -39,18 +51,22 @@ def list_posts(kind: str | None = Query(None, max_length=32), neighbourhood: str
     q = select(BoardPost).where(BoardPost.status == "approved")
     if kind:
         q = q.where(BoardPost.kind == kind)
-    rows = [p for p in db.scalars(q.order_by(BoardPost.created.desc())).all()
+    rows = [p for p in db.scalars(q.order_by(BoardPost.created.desc(), BoardPost.id)).all()
             if not neighbourhood or p.data.get("neighbourhood") == neighbourhood]
+    # Newest on the board first, so waiting for review doesn't push a post down.
+    rows.sort(key=_on_board_since, reverse=True)
     page = rows[offset:offset + limit_]
-    names = _names(db, {p.author_user_id for p in page if p.author_user_id})
-    return {"total": len(rows), "items": [_post_out(p, names) for p in page]}
+    authors = {p.author_user_id for p in page if p.author_user_id}
+    names, admins = _names(db, authors), _admins(db, authors)
+    return {"total": len(rows), "items": [_post_out(p, names, admins) for p in page]}
 
 
 @router.get("/mine")
 def my_posts(user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
     rows = db.scalars(select(BoardPost).where(BoardPost.author_user_id == user.id)
                       .order_by(BoardPost.created.desc())).all()
-    return [{**_post_out(p, {user.id: user.display_name}), "hold_reason": p.data.get("hold_reason"),
+    mine = {user.id} if is_admin(user) else set()
+    return [{**_post_out(p, {user.id: user.display_name}, mine), "hold_reason": p.data.get("hold_reason"),
              "rejection_reason": p.data.get("rejection_reason")} for p in rows]
 
 
@@ -66,7 +82,7 @@ def get_post(post_id: str, viewer: User | None = Depends(optional_user), db: Ses
     answered = {r.data.get("parent_reply_id") for r in replies}
     gone = [r for r in rows if r.status == "deleted" and r.id in answered]
     names = _names(db, {p.author_user_id} | {r.data.get("author_user_id") for r in replies} - {None})
-    out = _post_out(p, names)
+    out = _post_out(p, names, _admins(db, {p.author_user_id} - {None}))
     out["replies"] = sorted([*({"id": r.id, "parent_reply_id": r.data.get("parent_reply_id"),
                                 "depth": r.data.get("depth") or (2 if r.data.get("parent_reply_id") else 1),
                                 "author": names.get(r.data.get("author_user_id"), "A neighbour"),
