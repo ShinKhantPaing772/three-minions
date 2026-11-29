@@ -1,3 +1,5 @@
+import type { RegistrationStatus } from "./tickets";
+
 export type Ref = { kind: string; id: string; name?: string | null } | null;
 /** `step_free` is what the venue's own record says: "yes", "limited" or "no". Missing means not known. */
 export type Venue = (NonNullable<Ref> & { street?: string | null; step_free?: "yes" | "limited" | "no" | null }) | null;
@@ -14,6 +16,10 @@ export type Ev = {
   performers?: { kind: string; id: string; name: string }[];
   /** How many residents said they're going or interested. Totals only. */
   rsvps?: { going: number; interested: number };
+  /** People register on Fergie and get a ticket for the door. */
+  registration?: boolean | null; party_max?: number | null;
+  /** On an event's own page, when it takes registrations. */
+  registration_status?: RegistrationStatus | null;
 };
 export type Change = { at: string; what: string; source: string; changed: string[]; earlier: Record<string, string | null> };
 /** What the API returns for a shared link to a hidden event: why it's gone, and nothing else. */
@@ -22,12 +28,13 @@ export type Organizer = { kind: string; id: string; name: string };
 export type EventForm = { title: string; type: string; description: string; starts: string | null; ends: string | null;
   attendance_mode: string; location_text: string | null; online_url: string | null; organizer: { kind: string; id: string; name?: string | null };
   is_free: boolean; tickets: { name: string; price: number }[]; age_range: string | null; rsvp_url: string | null; capacity: number | null;
-  features: string[] };
+  features: string[]; registration: boolean; party_max: number };
 export type Comment = { id: string; parent_id: string | null; removed: boolean; author: string | null; text: string | null;
   created: string; edited: string | null; from_organizer: boolean; mine: boolean; helpful: number; not_helpful: number; my_reaction: "helpful" | "not_helpful" | null };
 export const FIELD_NAMES: Record<string, string> = { title: "Title", type: "Type", description: "Description", starts: "Starts", ends: "Ends",
   location_text: "Place", attendance_mode: "How to attend", online_url: "Link to join", organizer: "Organizer", is_free: "Free",
-  tickets: "Prices", age_range: "Ages", rsvp_url: "RSVP link", capacity: "Capacity", event_status: "Status", features: "What's offered" };
+  tickets: "Prices", age_range: "Ages", rsvp_url: "RSVP link", capacity: "Capacity", event_status: "Status", features: "What's offered",
+  registration: "Registration on Fergie", party_max: "People per registration" };
 
 /** What an event can say it offers. The same fixed list as FEATURES in api/app/services/events.py, which checks it. */
 export const FEATURES: Record<string, string> = {
