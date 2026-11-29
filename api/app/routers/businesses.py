@@ -37,6 +37,23 @@ def public_business(b: Business, viewer: User | None = None, db: Session | None 
     return data
 
 
+# Everyday words for what a listing calls something else. Each was checked against the listings. They
+# name kinds of service, never a business, and match whole words, so "taxes" finds the accountant and
+# not the taxi.
+SAME_AS = {
+    "mechanic": ("auto repair", "small engine"), "hairdresser": ("hair salon",), "counsellor": ("counselling",),
+    "therapist": ("counselling", "therapy"), "drugstore": ("pharmacy",), "bookstore": ("bookshop",),
+    "taxes": ("tax",), "motel": ("hotel",),
+}
+# Whole searches whose words don't appear together in any listing, and what to look for instead.
+PHRASES = {
+    "car repair": "auto repair", "car mechanic": "auto repair", "furnace repair": "furnace", "family lawyer": "lawyer",
+    "dance classes": "dance", "feed store": "feed", "place to stay": "lodging",
+}
+# Words that say nothing about what's wanted. Left out unless they're all that was typed.
+FILLER = {"and", "hours", "near", "me"}
+
+
 # The order of the groups when the directory is grouped by hours. A business that lists no hours may well
 # be open, so it comes before the ones we know are closed.
 HOURS_GROUPS = ("open", "unlisted", "closed", "gone")
@@ -50,7 +67,18 @@ def hours_group(b: dict, at=None) -> str:
 
 
 def _tokens(text: str) -> list[str]:
-    return [t for t in re.split(r"[^a-z0-9]+", text.lower()) if len(t) > 1]
+    words = [t for t in re.split(r"[^a-z0-9]+", text.lower()) if t]
+    words = PHRASES.get(" ".join(words), " ".join(words)).split()
+    terms = [t for t in words if len(t) > 1]
+    return [t for t in terms if t not in FILLER] or terms
+
+
+def _has(term: str, text: str) -> bool:
+    """The word as typed may be part of a longer one, so half-typed words still suggest. A word we
+    swapped in for it has to match whole, with or without a plural ending."""
+    if term in text or any(a in text for a in SYNONYMS.get(term, [])):
+        return True
+    return any(re.search(rf"\b{re.escape(a)}(s|es)?\b", text) for a in SAME_AS.get(term, ()))
 
 
 def _score(b: dict, terms: list[str]) -> int:
@@ -59,10 +87,9 @@ def _score(b: dict, terms: list[str]) -> int:
                                     " ".join(b.get("tags") or []), " ".join(b.get("cuisine") or [])]).lower()
     score = 0
     for t in terms:
-        alts = [t, *SYNONYMS.get(t, [])]
-        if any(a in name for a in alts):
+        if _has(t, name):
             score += 5
-        elif any(a in hay for a in alts):
+        elif _has(t, hay):
             score += 2
         else:
             return 0  # every term must match something
