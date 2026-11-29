@@ -6,7 +6,7 @@ import { serverApiIfFound } from "@/lib/api";
 import { kindName } from "@/lib/board";
 import { printDay } from "@/lib/eventRange";
 
-type Post = { id: string; kind: string; title: string; body: string; created: string; neighbourhood?: string | null };
+type Post = { id: string; kind: string; title: string; body: string; created: string; neighbourhood?: string | null; from_admin?: boolean };
 
 /** Each kind of post gets its own colour and drawing. The name is always written too, for black-and-white printers. */
 const LOOKS: Record<string, Look & { headline?: string }> = {
@@ -38,6 +38,7 @@ export default async function Flyer({ params }: { params: Promise<{ id: string }
       kicker="Fergie community board" title={p.title} tight={dense} path={`/board/${id}`} scan="Scan for updates and replies"
       tearOff={p.kind !== "road_closure" && p.body.length <= TEAR_OFF_LIMIT ? {} : null}>
       <p className={`mx-auto max-w-lg whitespace-pre-line break-words leading-relaxed text-ink ${dense ? "print:max-w-none print:leading-snug" : ""} ${size}`}>{p.body}</p>
+      {p.kind === "road_closure" && !p.from_admin && <p className="text-base font-semibold text-ink">Not an official alert. See town notices.</p>}
       <p className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-body">
         {p.neighbourhood && <span className="inline-flex items-center gap-1.5 capitalize"><Icon name="pin" size={15} />{p.neighbourhood.replace(/-/g, " ")}</span>}
         <span className="inline-flex items-center gap-1.5"><Icon name="calendar" size={15} />Posted {when}</span>
