@@ -17,6 +17,8 @@ const PER_PAGE = 10;
 
 const times = (l: Listing) => `${timeOnly(l.starts)}${l.ends && l.ends.slice(0, 10) === l.starts.slice(0, 10) ? ` to ${timeOnly(l.ends)}` : ""}`;
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 /** One compact line per event. The whole row opens it. */
 function Row({ l, today, bounded }: { l: Listing; today: string; bounded: boolean }) {
   const e = l.event;
@@ -58,12 +60,14 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
   const open = sp.cal === "month" || !!sp.month;
   const span = open ? monthGrid(month) : { first: today, last: addDays(today, 6) };
   const q = (sp.q ?? "").trim().slice(0, 80);
-  const [events, calendar, everything] = await Promise.all([
+  const [events, calendar, everything, town] = await Promise.all([
     serverApi<Ev[]>("/events"),
     // The list still works if the calendar can't be loaded.
     serverApi<CalendarItem[]>(`/events/calendar?from=${span.first}&to=${span.last}`).catch(() => null),
     // The calendar shows past days too, so a search has to know about events that are over.
     q ? serverApi<Ev[]>("/events?include_past=true") : null,
+    // The yearly calendar is extra: the page still works without it.
+    serverApi<{ annual_events?: { name: string; month: number }[] }>("/town").catch(() => null),
   ]);
   const matchedIds = everything && new Set(everything.filter((e) => matches(e, q)).map((e) => e.id));
   const when: When = sp.when && sp.when in WHEN ? (sp.when as When) : "all";
@@ -187,6 +191,27 @@ export default async function Events({ searchParams }: { searchParams: Promise<S
         <p className="meta">Listed by date, then start time, then name. Nobody can pay to be listed higher.</p>
         {when === "all" && <p className="meta">Repeating events appear once, at their next date. Dates are listed up to about a year ahead.</p>}
       </section>
+
+      {!!town?.annual_events?.length && (
+        <section aria-labelledby="yearly-title" className="space-y-3">
+          <h2 id="yearly-title" className="section-title">Every year in Fergie</h2>
+          <p className="text-sm">The town&apos;s regular events, by month. Each year&apos;s dates are set nearer the time.</p>
+          <ol className="grid gap-x-6 sm:grid-cols-2">
+            {[...town.annual_events].sort((a, b) => a.month - b.month).map((a) => {
+              const listed = events.find((e) => e.title.trim().toLowerCase() === a.name.trim().toLowerCase());
+              return (
+                <li key={a.name} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-b border-line py-2.5 text-sm">
+                  <span className="text-muted">{MONTHS[a.month - 1]}</span>
+                  <span className="min-w-0">
+                    {listed ? <Link href={`/events/${listed.id}`} className="link font-medium">{a.name}</Link> : <span className="font-medium text-ink">{a.name}</span>}
+                    {listed && <span className="meta block">Next on {printDay(listed.starts.slice(0, 10), { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
     </div>
   );
 }

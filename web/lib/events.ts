@@ -1,6 +1,6 @@
 export type Ref = { kind: string; id: string; name?: string | null } | null;
-/** `access` is the venue's own step-free fact: yes, limited, no or unknown. */
-export type Venue = (NonNullable<Ref> & { street?: string | null; access?: string | null }) | null;
+/** `step_free` is what the venue's own record says: "yes", "limited" or "no". Missing means not known. */
+export type Venue = (NonNullable<Ref> & { street?: string | null; step_free?: "yes" | "limited" | "no" | null }) | null;
 export type Ev = {
   id: string; title: string; type?: string; starts: string; ends?: string | null; location_text?: string | null; description?: string | null;
   is_free?: boolean; tickets?: { name: string; price: number; currency: string; availability?: string }[] | null;
