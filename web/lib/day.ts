@@ -70,4 +70,4 @@ export const ACCESS: Record<string, string> = { yes: "Step-free: yes", limited: 
 
 /** Why this place is here, said plainly. */
 export const whyPicked = (s: DayStop) =>
-  s.choices === 1 ? "The only listed place that fit this time." : `Picked at random from ${s.choices} places that fit this time.`;
+  s.choices === 1 ? "This was the only place we found that fit this time." : `We picked this at random from ${s.choices} places that fit.`;

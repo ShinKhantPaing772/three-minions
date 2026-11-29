@@ -37,7 +37,7 @@ export default async function DayPrint({ searchParams }: { searchParams: Promise
           <p className="text-xs">Scan for this plan</p>
         </div>
       </div>
-      {plan.holiday && <p className="border-2 border-ink px-3 py-2 text-sm font-semibold text-ink">This may be a holiday. Call before you go.</p>}
+      {plan.holiday && <p className="border-2 border-ink px-3 py-2 text-sm font-semibold text-ink">This might be a holiday, so call before you head out.</p>}
       {plan.stops.length ? (
         <ol className="space-y-3 print:space-y-1.5">
           {plan.stops.map((s, i) => (
@@ -48,12 +48,12 @@ export default async function DayPrint({ searchParams }: { searchParams: Promise
                 <p className="text-ink"><strong>{span(s)}: {s.name}</strong> ({s.slot.toLowerCase()})</p>
                 <p>{[s.street, s.phone, s.hours ? `Listed hours: ${clockRanges(s.hours)}` : s.type === "place" ? "No listed hours" : null].filter(Boolean).join(" · ")}</p>
                 {s.hours_note && <p>Owner&apos;s note: {s.hours_note}</p>}
-                {s.call_first && <p><strong>Call first:</strong> no hours posted for this date.</p>}
+                {s.call_first && <p><strong>Call first:</strong> they haven&apos;t shared hours for this date.</p>}
               </div>
             </li>
           ))}
         </ol>
-      ) : <p>Nothing listed fits those choices.</p>}
+      ) : <p>We couldn&apos;t find anything that fits.</p>}
       {!!during.length && (
         <section className="break-inside-avoid">
           <h2 className="border-b border-edge pb-1 font-serif text-xl text-ink print:text-base">On during your visit</h2>
@@ -64,8 +64,8 @@ export default async function DayPrint({ searchParams }: { searchParams: Promise
       )}
       {!!plan.notices.length && <p className="text-sm print:text-xs">{plan.notices.length} town {plan.notices.length === 1 ? "notice applies" : "notices apply"} that day. Check {SITE_URL.replace(/^https?:\/\//, "")}/notices before you go.</p>}
       <p className="border-t border-edge pt-2 text-xs">
-        Printed {printDay(townToday(), { month: "long", day: "numeric" })}. Hours come from each listing and can change. Travel times are rough, not routes.
-        Where several places fit, the pick is random. Nobody can pay to be suggested.
+        Printed {printDay(townToday(), { month: "long", day: "numeric" })}. Hours can change. Travel times are a rough guess, not routes.
+        When several places would work, we pick one at random. Nobody can pay to be picked.
       </p>
     </div>
   );
