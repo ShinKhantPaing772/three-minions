@@ -34,7 +34,8 @@ export type Comment = { id: string; parent_id: string | null; removed: boolean; 
 export const FIELD_NAMES: Record<string, string> = { title: "Title", type: "Type", description: "Description", starts: "Starts", ends: "Ends",
   location_text: "Place", attendance_mode: "How to attend", online_url: "Link to join", organizer: "Organizer", is_free: "Free",
   tickets: "Prices", age_range: "Ages", rsvp_url: "RSVP link", capacity: "Capacity", event_status: "Status", features: "What's offered",
-  registration: "Registration on Fergie", party_max: "People per registration" };
+  // The change list lowercases these, so a name in a label would read "fergie".
+  registration: "Registration", party_max: "People per registration" };
 
 /** What an event can say it offers. The same fixed list as FEATURES in api/app/services/events.py, which checks it. */
 export const FEATURES: Record<string, string> = {
