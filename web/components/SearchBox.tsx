@@ -17,6 +17,9 @@ export function SearchBox({ defaultValue = "", placeholder }: { defaultValue?: s
   const [found, setFound] = useState<{ q: string; items: Business[] } | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // One order for as long as this box is on the page, so the suggestions don't jump about while someone types.
+  // It's only ever sent with a request, never shown, so the server and the browser needn't agree on it.
+  const [seed] = useState(() => Math.floor(Math.random() * 1e9));
   const q = text.trim();
 
   useEffect(() => {
@@ -25,12 +28,13 @@ export function SearchBox({ defaultValue = "", placeholder }: { defaultValue?: s
     const wait = setTimeout(async () => {
       try {
         // A plain fetch: no sign-in token and no tracking headers.
-        const res = await fetch(`${API_URL}/api/v1/businesses?limit=5&q=${encodeURIComponent(q)}`, { signal: stop.signal });
+        // Shuffled, so that among equally good matches the five shown aren't always the first in the alphabet.
+        const res = await fetch(`${API_URL}/api/v1/businesses?limit=5&order=shuffle&seed=${seed}&q=${encodeURIComponent(q)}`, { signal: stop.signal });
         if (res.ok) setFound({ q, items: (await res.json()).items });
       } catch { /* suggestions are extra; the Search button still works */ }
     }, 200);
     return () => { clearTimeout(wait); stop.abort(); };
-  }, [q, open]);
+  }, [q, open, seed]);
 
   const items = found?.q === q ? found.items : [];
   const show = open && q.length >= 2 && found?.q === q;
