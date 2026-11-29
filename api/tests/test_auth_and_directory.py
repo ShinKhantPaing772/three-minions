@@ -2,6 +2,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from app.services.hours import open_now
+from app.routers.businesses import HOURS_GROUPS, hours_group
 from tests.conftest import token
 
 
@@ -87,3 +88,41 @@ def test_shuffled_search_keeps_best_matches_first(client):
     names = lambda items: [b["id"] for b in items if "coffee" in b["name"].lower() or "cafe" in b["name"].lower()]
     # Businesses that match by name still come before ones that only match in their description.
     assert set(b["id"] for b in mixed[:len(names(plain))]) == set(names(plain))
+
+
+def test_by_hours_lists_open_then_unlisted_then_closed(client):
+    r = client.get("/api/v1/businesses", params={"by_hours": True, "order": "shuffle", "seed": 5, "limit": 100}).json()
+    found = [b["hours_group"] for b in r["items"]]
+    assert found == sorted(found, key=HOURS_GROUPS.index)
+    assert {g: found.count(g) for g in HOURS_GROUPS} == r["groups"] and sum(r["groups"].values()) == r["total"]
+    # Within a group the shuffle is untouched, so grouping favours nobody inside it.
+    shuffled = _ids(client, limit=100, order="shuffle", seed=5)
+    for g in HOURS_GROUPS:
+        ids = [b["id"] for b in r["items"] if b["hours_group"] == g]
+        assert ids == [i for i in shuffled if i in set(ids)]
+
+
+def test_by_hours_pages_never_repeat_or_skip(client, monkeypatch):
+    at = datetime(2026, 11, 28, 14, 0, tzinfo=ZoneInfo("America/Toronto"))
+    monkeypatch.setattr("app.routers.businesses.now_in_town", lambda: at)
+    full = _ids(client, limit=100, by_hours=True, order="shuffle", seed=7)
+    pages = [_ids(client, limit=12, offset=o, by_hours=True, order="shuffle", seed=7) for o in range(0, len(full), 12)]
+    assert [i for p in pages for i in p] == full and len(set(full)) == len(full)
+
+
+def test_hours_group_tells_unlisted_from_closed():
+    at = datetime(2026, 11, 30, 10, 0, tzinfo=ZoneInfo("America/Toronto"))  # a Monday morning
+    assert hours_group({"status": "open", "hours": {"mon": [["09:00", "17:00"]]}}, at) == "open"
+    assert hours_group({"status": "open", "hours": None}, at) == "unlisted"
+    assert hours_group({"status": "open", "hours": {"mon": []}}, at) == "closed"
+    assert hours_group({"status": "closed", "hours": None}, at) == "gone"
+
+
+def test_by_hours_search_still_puts_best_matches_first(client):
+    params = {"q": "coffee", "limit": 100, "order": "shuffle", "seed": 3}
+    plain = client.get("/api/v1/businesses", params=params).json()
+    grouped = client.get("/api/v1/businesses", params={**params, "by_hours": True}).json()
+    assert sorted(b["id"] for b in plain["items"]) == sorted(b["id"] for b in grouped["items"])
+    names = {b["id"] for b in plain["items"] if "coffee" in b["name"].lower() or "cafe" in b["name"].lower()}
+    assert {b["id"] for b in grouped["items"][:len(names)]} == names
+    assert "groups" not in grouped  # a search is ranked by match, so it has no group headings

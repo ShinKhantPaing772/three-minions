@@ -10,7 +10,7 @@ from app.db import get_db
 from app.models import Business, Record, User
 from app.services.business_posts import live_deals, owner_posts
 from app.services.facts import without_accounts
-from app.services.hours import open_now, today_hours
+from app.services.hours import now_in_town, open_now, today_hours
 
 router = APIRouter(tags=["directory"])
 
@@ -34,6 +34,18 @@ def public_business(b: Business, viewer: User | None = None, db: Session | None 
     if db is not None:
         data["viewer_is_owner"] = is_verified_owner(db, viewer, b.id)
     return data
+
+
+# The order of the groups when the directory is grouped by hours. A business that lists no hours may well
+# be open, so it comes before the ones we know are closed.
+HOURS_GROUPS = ("open", "unlisted", "closed", "gone")
+
+
+def hours_group(b: dict, at=None) -> str:
+    if b.get("status") == "closed":
+        return "gone"  # permanently
+    is_open = open_now(b, at)
+    return "unlisted" if is_open is None else "open" if is_open else "closed"
 
 
 def _tokens(text: str) -> list[str]:
@@ -66,12 +78,16 @@ def search_businesses(
     offset: int = Query(0, ge=0),
     order: str = Query("name", pattern="^(name|shuffle)$"),
     seed: int = Query(0, ge=0, le=2**31),
+    by_hours: bool = False,
     viewer: User | None = Depends(optional_user),
     db: Session = Depends(get_db),
 ):
     """`order=shuffle` gives every business the same chance of being near the top. The same seed gives the
     same order, so the pages of one browse never repeat or skip a business. A search still puts its best
-    matches first; only equally good matches are shuffled."""
+    matches first; only equally good matches are shuffled.
+
+    `by_hours=true` puts businesses that are open now first, then ones with no listed hours, then closed
+    ones. Each group keeps the order it had. In a search this only arranges equally good matches."""
     rows = db.scalars(select(Business).order_by(Business.name)).all()
     if order == "shuffle":
         random.Random(seed).shuffle(rows)
@@ -79,13 +95,25 @@ def search_businesses(
         rows = [b for b in rows if b.category == category]
     if open:
         rows = [b for b in rows if open_now(b.data)]
+    groups = None
+    if by_hours:
+        at = now_in_town()  # one moment for everyone, so the order and the counts agree
+        group = {b.id: hours_group(b.data, at) for b in rows}
+        rows = sorted(rows, key=lambda b: HOURS_GROUPS.index(group[b.id]))  # sorted() keeps the order within a group
     if q and q.strip():
         terms = _tokens(q)
         scored = [(s, b) for b in rows if (s := _score(b.data, terms))]
-        tiebreak = (lambda b: 0) if order == "shuffle" else (lambda b: b.name)  # sorted() keeps the shuffle for ties
+        # sorted() keeps the shuffle, or the hours groups, for ties
+        tiebreak = (lambda b: 0) if order == "shuffle" or by_hours else (lambda b: b.name)
         rows = [b for _, b in sorted(scored, key=lambda x: (-x[0], tiebreak(x[1])))]
+    elif by_hours:
+        groups = {g: sum(group[b.id] == g for b in rows) for g in HOURS_GROUPS}
     total = len(rows)
-    return {"total": total, "items": [public_business(b) for b in rows[offset:offset + limit]]}
+    items = [public_business(b) for b in rows[offset:offset + limit]]
+    if by_hours:
+        for item, b in zip(items, rows[offset:offset + limit]):
+            item["hours_group"] = group[b.id]
+    return {"total": total, "items": items, **({"groups": groups} if groups else {})}
 
 
 @router.get("/businesses/{business_id}")
