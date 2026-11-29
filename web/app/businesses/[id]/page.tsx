@@ -9,6 +9,8 @@ import { AMENITIES, notOffered, offered } from "@/lib/amenities";
 import { OpenBadge } from "@/components/OpenBadge";
 import { Track } from "@/components/Track";
 import { TownMap } from "@/components/TownMap";
+import { capital, exceptionDay, exceptionHours, languageName, seasonText, seasonWindow, socialLinks, upcomingExceptions } from "@/lib/businessFacts";
+import { townToday } from "@/lib/eventRange";
 import { dateTime } from "@/lib/format";
 import { fromSquare, type MapPlace } from "@/lib/geo";
 import { serverApi, serverApiIfFound } from "@/lib/api";
@@ -36,12 +38,24 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 /** schema.org data so search engines and AI assistants can read who, where and when (Lighthouse Keeper). */
 function jsonLd(b: Business) {
-  const spec = Object.entries(b.hours ?? {}).flatMap(([day, ranges]) =>
+  const today = townToday();
+  const closedForGood = b.status === "closed";
+  // A seasonal business's weekly hours hold only during its season, so they carry that season's dates.
+  const season = b.seasonal ? seasonWindow(b.seasonal, today) : null;
+  const spec = closedForGood ? [] : Object.entries(b.hours ?? {}).flatMap(([day, ranges]) =>
     (ranges ?? []).map(([opens, closes]) => ({
       "@type": "OpeningHoursSpecification",
       dayOfWeek: DAYS.find(([d]) => d === day)?.[1],
       opens, closes,
+      ...(season ? { validFrom: season.from, validThrough: season.to } : {}),
     })));
+  // Holidays and other special days. A closed day is written as opening and closing at midnight, as schema.org asks.
+  const special = closedForGood ? [] : upcomingExceptions(b, today, 30).flatMap((e) =>
+    (e.closed || !e.hours?.length ? [["00:00", "00:00"]] : e.hours).map(([opens, closes]) => ({
+      "@type": "OpeningHoursSpecification", validFrom: e.date, validThrough: e.date, opens, closes,
+    })));
+  const sameAs = socialLinks(b).map((l) => l.url);
+  const food = FOOD_TYPES.has(b.schema_type ?? "");
   return {
     "@context": "https://schema.org", "@type": b.schema_type ?? "LocalBusiness", name: b.name,
     description: b.description, telephone: b.phone ?? undefined, url: b.website ?? undefined,
@@ -49,10 +63,19 @@ function jsonLd(b: Business) {
     address: { "@type": "PostalAddress", streetAddress: b.address?.street, addressLocality: b.address?.town ?? "Fergie", addressRegion: b.address?.province ?? "ON", addressCountry: "CA" },
     geo: b.geo ? { "@type": "GeoCoordinates", latitude: b.geo.lat, longitude: b.geo.lon } : undefined,
     openingHoursSpecification: spec.length ? spec : undefined,
+    specialOpeningHoursSpecification: special.length ? special : undefined,
+    sameAs: sameAs.length ? sameAs : undefined,
+    foundingDate: b.founded_year ? String(b.founded_year) : undefined,
+    areaServed: b.area_served ?? undefined,
+    knowsLanguage: b.languages?.length ? b.languages : undefined,
+    servesCuisine: food && b.cuisine?.length ? b.cuisine.map(capital) : undefined,
     // Only what the facts say: offered (true) or not offered (false). Unknown ones are left out.
     amenityFeature: amenityFeatures(b),
   };
 }
+
+// The schema.org types where servesCuisine belongs.
+const FOOD_TYPES = new Set(["FoodEstablishment", "Restaurant", "BarOrPub", "Bakery", "CafeOrCoffeeShop", "FastFoodRestaurant", "Brewery", "Winery", "IceCreamShop", "Distillery"]);
 
 function amenityFeatures(b: Business) {
   const list = [...offered(b.attributes).map((k) => [k, true] as const), ...notOffered(b.attributes).map((k) => [k, false] as const)]
@@ -85,6 +108,102 @@ function Source({ facts, field }: { facts: Facts; field: string }) {
   const s = facts.sources[field];
   if (!s) return null;
   return <span className="meta mt-1 block font-normal tracking-normal">{s.source}, {s.as_of}</span>;
+}
+
+/** Facts that came with the listing without a source or date say so, in one line, rather than showing a made-up one. */
+function Unsourced({ facts, fields }: { facts: Facts; fields: [string, string][] }) {
+  const missing = fields.filter(([f]) => !facts.sources[f]).map(([, label]) => label);
+  if (!missing.length) return null;
+  return <p className="meta">{capital(missing.join(", "))}: came with the listing, with no source or date recorded.</p>;
+}
+
+const ABOUT_LABELS: Record<string, string> = { cuisine: "food", languages: "languages", area_served: "area served",
+  accepting_new_patients: "new patients", credentials: "credentials", founded_year: "year founded", tags: "known for",
+  social: "online accounts", history: "history" };
+
+/** Everything else the listing says about the business, each with its source where one was recorded. */
+function About({ b, facts }: { b: Business; facts: Facts }) {
+  const links = socialLinks(b);
+  const rows: { field: string; label: string; value: React.ReactNode }[] = [];
+  if (b.cuisine?.length) rows.push({ field: "cuisine", label: "Food", value: b.cuisine.map(capital).join(", ") });
+  if (b.languages?.length) rows.push({ field: "languages", label: "Languages spoken", value: b.languages.map(languageName).join(", ") });
+  if (b.area_served) rows.push({ field: "area_served", label: "Serves", value: b.area_served });
+  if (b.accepting_new_patients != null) rows.push({ field: "accepting_new_patients", label: "New patients",
+    value: b.accepting_new_patients ? "Accepting new patients" : "Not accepting new patients" });
+  if (b.credentials?.length) rows.push({ field: "credentials", label: "Credentials",
+    value: <ul className="space-y-0.5">{b.credentials.map((c) => <li key={c}>{c}</li>)}</ul> });
+  if (b.founded_year) rows.push({ field: "founded_year", label: "Founded", value: b.founded_year });
+  if (b.tags?.length) rows.push({ field: "tags", label: "Known for",
+    value: <ul className="flex flex-wrap gap-1.5">{b.tags.map((t) => <li key={t} className="tag tag-plain">{t}</li>)}</ul> });
+  if (links.length) rows.push({ field: "social", label: "Elsewhere online", value: (
+    <span className="flex flex-wrap gap-x-4 gap-y-1">{links.map((l) => <a key={l.url} href={l.url} rel="noopener" className="link">{l.label}</a>)}</span>) });
+  const history = [...(b.history ?? [])].sort((x, y) => x.year - y.year);
+  if (!rows.length && !history.length) return null;
+  const shown = [...rows.map((r) => r.field), ...(history.length ? ["history"] : [])];
+  return (
+    <section className="card space-y-3 text-sm">
+      <h2 className="section-title">About</h2>
+      {rows.length > 0 && (
+        <dl className="divide-y divide-line">
+          {rows.map((r) => (
+            <div key={r.field} className="grid gap-1 py-2 first:pt-0 sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:gap-3">
+              <dt className="text-muted">{r.label}</dt>
+              <dd className="min-w-0 break-words text-ink">{r.value}<Source facts={facts} field={r.field} /></dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {history.length > 0 && (
+        <div className="space-y-1.5">
+          <h3 className="font-medium text-ink">History</h3>
+          <ol className="space-y-1">
+            {history.map((h) => (
+              <li key={`${h.year}-${h.event}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-2">
+                <span className="tabular-nums text-muted">{h.year}</span><span>{h.event}</span>
+              </li>
+            ))}
+          </ol>
+          <Source facts={facts} field="history" />
+        </div>
+      )}
+      <Unsourced facts={facts} fields={shown.map((f) => [f, ABOUT_LABELS[f]])} />
+    </section>
+  );
+}
+
+/** Seasonal opening and upcoming holidays, under the weekly hours. */
+function SpecialHours({ b, facts }: { b: Business; facts: Facts }) {
+  const days = upcomingExceptions(b, townToday());
+  if (!b.seasonal && !days.length) return null;
+  const fields: [string, string][] = [];
+  if (b.seasonal) fields.push(["seasonal", "seasonal dates"]);
+  if (days.length) fields.push(["hours_exceptions", "holiday hours"]);
+  return (
+    <div className="space-y-3 border-t border-line pt-3 text-sm">
+      {b.seasonal && (
+        <div>
+          <p className="font-medium text-ink">{seasonText(b.seasonal)}</p>
+          {!b.today.in_season && <p className="text-muted">Closed for the season right now.</p>}
+          <Source facts={facts} field="seasonal" />
+        </div>
+      )}
+      {days.length > 0 && (
+        <div className="space-y-1.5">
+          <h3 className="font-medium text-ink">Holidays and special days</h3>
+          <ul className="divide-y divide-line">
+            {days.map((e) => (
+              <li key={e.date} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+                <span>{exceptionDay(e)}{e.note && <span className="block text-xs text-muted">{e.note}</span>}</span>
+                <span className="tabular-nums">{exceptionHours(e)}</span>
+              </li>
+            ))}
+          </ul>
+          <Source facts={facts} field="hours_exceptions" />
+        </div>
+      )}
+      <Unsourced facts={facts} fields={fields} />
+    </div>
+  );
 }
 
 /** The verified owner's own posts, in their words, newest first. Hours changes sit with the hours instead. */
@@ -181,6 +300,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           <Updates updates={b.updates ?? []} />
           <Deals deals={b.live_deals ?? []} facts={facts} />
           <EditableAmenities><Amenities b={b} facts={facts} /></EditableAmenities>
+          <About b={b} facts={facts} />
           <section className="card space-y-2 text-sm">
             <h2 className="section-title">Where</h2>
             <p>{b.address?.street}, Fergie</p>
@@ -221,6 +341,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
               </tbody>
             </table>
           ) : <p className="text-sm text-muted">Hours not known.</p>}
+          {b.status !== "closed" && <SpecialHours b={b} facts={facts} />}
         </section>
         </EditableHours>
       </div>

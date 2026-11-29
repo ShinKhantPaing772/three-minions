@@ -8,6 +8,10 @@ export type Business = {
   claim_status: string; open_now: boolean | null; hours_group?: "open" | "unlisted" | "closed" | "gone"; schema_type?: string; last_updated?: string;
   today: { day: string; ranges: string[][]; note?: string | null; in_season: boolean };
   sources?: { fields: string[]; source: string; as_of: string }[];
+  hours_exceptions?: HoursException[] | null; seasonal?: { open_from: string; open_to: string } | null;
+  social?: Record<string, string> | null; cuisine?: string[] | null; languages?: string[] | null; area_served?: string | null;
+  founded_year?: number | null; accepting_new_patients?: boolean | null; credentials?: string[] | null;
+  history?: { year: number; event: string }[] | null;
   /** A note about the listing itself, like a seasonal move or an honour box. */
   data_note?: string | null;
   /** Deals whose window includes today. */
@@ -17,6 +21,7 @@ export type Business = {
   /** Hours changes the owner posted since the hours were last checked (business page only). */
   hours_updates?: OwnerUpdate[];
 };
+export type HoursException = { date: string; closed?: boolean; hours?: string[][] | null; note?: string | null };
 export type Deal = { text: string; url?: string | null; starts?: string | null; ends?: string | null };
 export type OwnerUpdate = { id: string; kind: string; created: string; expires?: string | null; text: string; url?: string | null };
 export type Category = { id: string; name: string; count: number };
