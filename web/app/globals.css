@@ -147,7 +147,7 @@ main:has(.review-book) { padding-top: 1.25rem !important; }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
 
-/* An event page is read on the go, so its small text is a step larger. */
+/* An event page is read on the go, so its small text is a step larger. So is the share panel's. */
 .roomy .text-sm { font-size: 1rem; line-height: 1.6; }
 .roomy .text-xs { font-size: 0.875rem; line-height: 1.35; }
 .roomy .meta { font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.55; }
