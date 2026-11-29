@@ -28,8 +28,12 @@ export default function MyTickets() {
         const mine = token ? await api<Ticket[]>("/my-tickets") : [];
         const seen = new Set(mine.map((t) => t.token));
         const kept = await Promise.all(keptTickets().filter((k) => !seen.has(k.token)).map(async (k): Promise<Ticket | null> => {
-          try { return { ...(await api<Ticket>(`/tickets/${k.token}`)), token: k.token }; }
-          catch (e) { if (e instanceof Error && /No ticket/.test(e.message)) forgetTicket(k.token); return null; }
+          try {
+            const t = await api<Ticket>(`/tickets/${k.token}`);
+            // An account's ticket kept here before this rule: it shows from the account at sign-in instead.
+            if (t.account) { forgetTicket(k.token); return null; }
+            return { ...t, token: k.token };
+          } catch (e) { if (e instanceof Error && /No ticket/.test(e.message)) forgetTicket(k.token); return null; }
         }));
         if (live) setList([...mine, ...kept.filter((t): t is Ticket => t !== null)]);
       } catch (e) {
@@ -46,8 +50,8 @@ export default function MyTickets() {
     <div className="space-y-8">
       <PageHeader title="My tickets">
         <p className="text-sm">
-          {session ? "Tickets you got while signed in, on any device, and any others this browser keeps."
-            : <>This browser keeps the tickets you get here. <Link href="/login?next=/tickets" className="link">Sign in</Link> to see the ones you got while signed in.</>}
+          {session ? "Tickets you got while signed in, on any device, plus any this browser keeps from registering without an account."
+            : <>This browser keeps the tickets you got here without an account, until you forget them. <Link href="/login?next=/tickets" className="link">Sign in</Link> to see the ones you got while signed in.</>}
         </p>
       </PageHeader>
       {error && <p role="alert" className="empty">{error}</p>}

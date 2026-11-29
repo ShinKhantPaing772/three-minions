@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
-import { keepTicket, keptTickets, people, ticketPath, type RegistrationStatus, type Ticket } from "@/lib/tickets";
+import { forgetTicket, keepTicket, keptTickets, people, ticketPath, type RegistrationStatus, type Ticket } from "@/lib/tickets";
 
 import { useSession } from "./useSession";
 
@@ -37,6 +37,8 @@ export function EventRegister({ id, status: initial, isFree }: { id: string; sta
       if (own?.token) { if (live) setHeld(own.token); return; }
       for (const k of keptTickets().filter((k) => k.event_id === id)) {
         const t = await api<Ticket>(`/tickets/${k.token}`).catch(() => null);
+        // Kept before account tickets stopped being kept here: it belongs in the account, not this browser.
+        if (t?.account) { forgetTicket(k.token); continue; }
         if (t?.status === "active") { if (live) setHeld(k.token); return; }
       }
     })();
@@ -54,7 +56,8 @@ export function EventRegister({ id, status: initial, isFree }: { id: string; sta
     setBusy(true); setError(null);
     try {
       const t = await api<Ticket>(`/events/${id}/registrations`, { method: "POST", body: JSON.stringify({ name: name.trim(), party }) });
-      keepTicket(t.token!, id);
+      // Signed in, the ticket lives in the account; only a guest's ticket is kept in this browser.
+      if (!session) keepTicket(t.token!, id);
       router.push(ticketPath(t.token!));
     } catch (err) {
       setError(err instanceof Error ? err.message : "That didn't go through. Try again.");

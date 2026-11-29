@@ -62,9 +62,10 @@ export default function Privacy() {
           <li id="registration" className="scroll-mt-36">
             <strong>Registering for an event</strong> keeps the name you put on the ticket, how many people it&apos;s for,
             whether you cancelled it, and when it was checked in at the door. If you&apos;re signed in, it&apos;s linked to your
-            account so it shows under My tickets. Organizers see only totals. They see the name on a ticket only when they
-            scan it at the door. Anyone with your ticket&apos;s link can open or cancel it. Without an account, this browser
-            keeps the link for you.
+            account and shows under My tickets whenever you sign in, and nothing about it is kept in your browser.
+            Organizers see only totals. They see the name on a ticket only when they scan it at the door. Anyone with your
+            ticket&apos;s link can open or cancel it. Without an account, this browser keeps the link for you until you press
+            Forget on this device on the ticket; on a shared computer, do that before you leave.
           </li>
           <li>
             <strong>Wallet passes:</strong> Add to Google Wallet sends the event&apos;s details, the name on your ticket and its

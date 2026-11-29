@@ -36,7 +36,7 @@ export function SiteHeader() {
   // The handle under the row, as fractions of its track: how wide it is and where it starts. Null when everything fits.
   const [bar, setBar] = useState<{ size: number; at: number } | null>(null);
   const track = useRef<HTMLDivElement>(null);
-  // "My tickets" shows once this browser holds a ticket, signed in or not.
+  // "My tickets" shows to anyone signed in, and to a guest once this browser keeps one of their tickets.
   const [hasTickets, setHasTickets] = useState(false);
   useEffect(() => {
     const read = () => setHasTickets(keptTickets().length > 0);
@@ -48,7 +48,7 @@ export function SiteHeader() {
 
   const links = [
     ...NAV,
-    ...(hasTickets ? [{ href: "/tickets", label: "My tickets" }] : []),
+    ...(hasTickets || session ? [{ href: "/tickets", label: "My tickets" }] : []),
     ...(session?.user.is_admin ? [{ href: "/admin/queue", label: "Review queue" }] : []),
     ...(session?.user.owned_businesses.length ? [{ href: "/owner", label: "My business" }] : []),
     ...(session && !session.user.is_admin ? [{ href: "/requests", label: "My requests" }] : []),
@@ -110,12 +110,14 @@ export function SiteHeader() {
   useEffect(() => { setMenuOpen(false); }, [path]);
 
   return (
+    <>
+    {/* Above the pinned header, so it scrolls away and leaves more of a small screen for the page. */}
+    {session?.user.is_demo && (
+      <div className="bg-yellow-wash px-4 py-1 text-center text-xs text-yellow-ink print:hidden">
+        You&apos;re using the demo {session.user.display_name.replace("Demo ", "").toLowerCase()} account.
+      </div>
+    )}
     <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur print:hidden">
-      {session?.user.is_demo && (
-        <div className="bg-yellow-wash px-4 py-1 text-center text-xs text-yellow-ink">
-          You&apos;re using the demo {session.user.display_name.replace("Demo ", "").toLowerCase()} account.
-        </div>
-      )}
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
         <div className="flex min-h-14 items-center justify-between gap-4">
           <div className="flex items-center gap-1">
@@ -161,6 +163,7 @@ export function SiteHeader() {
       {menuOpen && <SideMenu links={links} path={path} signedInAs={session?.user.display_name ?? null} onSignOut={signOut}
         onClose={() => { setMenuOpen(false); menuButton.current?.focus(); }} />}
     </header>
+    </>
   );
 }
 

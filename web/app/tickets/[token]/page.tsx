@@ -8,10 +8,9 @@ import { useCallback, useEffect, useState } from "react";
 import { BackLink } from "@/components/BackLink";
 import { Icon } from "@/components/Icon";
 import { TicketQr } from "@/components/TicketQr";
-import { useSession } from "@/components/useSession";
 import { api, API_URL } from "@/lib/api";
 import { longWhen, sameDay, timeOnly, when } from "@/lib/events";
-import { calendarFile, forgetTicket, keepTicket, people, prices, type Ticket } from "@/lib/tickets";
+import { calendarFile, forgetTicket, keepTicket, keptTickets, people, prices, type Ticket } from "@/lib/tickets";
 
 const ended = (t: Ticket) => !!t.event && Date.parse(t.event.ends || t.event.starts) < Date.now();
 
@@ -74,19 +73,22 @@ async function hand(file: File) {
 
 export default function TicketPage() {
   const { token } = useParams<{ token: string }>();
-  const { session, ready } = useSession();
   const [t, setT] = useState<Ticket | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Whether this browser keeps this ticket under My tickets. Only guests' tickets are ever kept.
+  const [kept, setKept] = useState(false);
 
   const load = useCallback(() => {
     setError(null);
     api<Ticket>(`/tickets/${token}`).then((ticket) => {
       setT(ticket);
-      if (ticket.event) keepTicket(token, ticket.event.id);
+      // An account's ticket kept here before this rule belongs in the account, not this browser.
+      if (ticket.account) forgetTicket(token);
+      setKept(!ticket.account && keptTickets().some((k) => k.token === token));
     }).catch((e: Error) => {
       if (/No ticket/.test(e.message)) { setMissing(true); forgetTicket(token); } else setError(e.message);
     });
@@ -184,13 +186,22 @@ export default function TicketPage() {
       <section className="space-y-3 print:hidden">
         <p className="text-sm">
           <strong>Keep this page&apos;s link.</strong> It&apos;s how you get back to this ticket, and anyone who has it can open or cancel it.
-          {ready && !session ? " This browser also keeps it under My tickets." : ""}
+          {t.account ? " It's also under My tickets whenever you sign in."
+            : kept ? " This browser keeps it under My tickets until you forget it here. On a shared computer, do that before you leave."
+            : ""}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn btn-secondary" onClick={() => navigator.clipboard?.writeText(link).then(() => setNote("Link copied."), () => setNote("Copy the address from the address bar instead."))}>
             Copy ticket link
           </button>
           <Link href="/tickets" className="btn btn-secondary">My tickets</Link>
+          {!t.account && e && (
+            <button type="button" className="btn btn-secondary" onClick={() => {
+              if (kept) { forgetTicket(token); setNote("This browser no longer keeps this ticket. Its link still opens it."); }
+              else { keepTicket(token, e.id); setNote("This browser now keeps this ticket under My tickets."); }
+              setKept(!kept);
+            }}>{kept ? "Forget on this device" : "Keep on this device"}</button>
+          )}
           {active && !t.checked_in && !over && !confirming && (
             <button type="button" className="link text-sm" onClick={() => setConfirming(true)}>Cancel my registration</button>
           )}

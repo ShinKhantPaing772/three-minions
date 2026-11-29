@@ -219,8 +219,11 @@ export default async function Home() {
         <h2 id="about" className="section-title">About {town?.name ?? "Fergie"}</h2>
         {town?.summary && <p className="lede">{town.summary}</p>}
         {!!town?.nearby_places?.length && (
-          <p className="meta">
-            By car: {town.nearby_places.map((n) => `${n.name}${n.kind ? ` (${n.kind})` : ""}${n.drive_minutes ? ` ${n.drive_minutes} min` : ""}`).join(" · ")}
+          <p className="text-sm text-muted">
+            <span className="font-medium text-ink">Nearby by car:</span>{" "}
+            {town.nearby_places.map((n, i) => (
+              <span key={n.name}>{i > 0 && " · "}<span className="whitespace-nowrap">{n.name}{n.drive_minutes ? `, ${n.drive_minutes} min` : ""}</span></span>
+            ))}
           </p>
         )}
         <p><Link href="/demo" className="link text-sm">Try the demo</Link></p>

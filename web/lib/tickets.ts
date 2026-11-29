@@ -8,6 +8,8 @@ export type TicketEvent = {
 export type Ticket = {
   code: string; shown_code: string; scan: string; status: "active" | "cancelled"; name: string; party: number;
   created?: string | null; checked_in?: string | null; event: TicketEvent | null; google_wallet: boolean;
+  /** Made while signed in. Those come from the account at sign-in and are never kept in the browser. */
+  account?: boolean;
   /** Only on your own tickets: the last part of the private ticket link. */
   token?: string;
 };
@@ -19,7 +21,8 @@ export type RegistrationStatus = {
 const KEY = "fergie.tickets";
 type Kept = { token: string; event_id: string };
 
-/** Tickets made in this browser, so someone without an account can find theirs again. Only the links are kept. */
+/** Tickets made here without an account, so a guest can find theirs again, until they forget them on the ticket page.
+ *  Only the links are kept. A signed-in person's tickets come from their account instead, so signing out leaves none behind. */
 export function keptTickets(): Kept[] {
   if (typeof window === "undefined") return [];
   try {
