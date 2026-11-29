@@ -65,7 +65,7 @@ function Overview() {
           })}
         </ul>
       </section>
-      <p className="meta">Business claims, suggested edits, reports, new posts and events wait here. A verified owner&apos;s edits to their own business go live without review. Cancelling, postponing or removing an event happens at once and is checked here afterwards.</p>
+      <p className="meta">Business claims, new businesses, suggested edits, reports, new posts and events wait here. A verified owner&apos;s edits to their own business go live without review. Cancelling, postponing or removing an event happens at once and is checked here afterwards.</p>
     </div>
   );
 }

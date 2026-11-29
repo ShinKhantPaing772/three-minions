@@ -6,11 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 import { MyRemovals } from "@/components/MyRemovals";
 import { PageHeader } from "@/components/PageHeader";
 import { useSession } from "@/components/useSession";
-import { api } from "@/lib/api";
+import { api, getSession, setSession, type User } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 
 type Req = { id: string; kind: string; status: string; submitted: string; decided?: string | null; details?: string | null;
-  business?: { id: string; name: string } | null; reason?: string | null; action?: string; event_id?: string; event_title?: string; suggested?: boolean; editable?: boolean; revised?: string | null };
+  business?: { id: string; name: string } | null; proposed_name?: string | null; reason?: string | null; action?: string; event_id?: string; event_title?: string; suggested?: boolean; editable?: boolean; revised?: string | null };
 
 const EVENT_KINDS: Record<string, string> = { create: "New event", edit: "Event edit", cancel: "Event cancellation",
   postpone: "Event postponement", remove: "Event removal", request: "Event request" };
@@ -18,7 +18,7 @@ const EVENT_DONE: Record<string, [string, string]> = { create: ["Published", "No
   cancel: ["Cancellation confirmed", "Turned down: event restored"], postpone: ["Postponement confirmed", "Turned down: event restored"],
   remove: ["Removal confirmed", "Turned down: event restored"], request: ["Published", "Turned down"] };
 
-const KINDS: Record<string, string> = { claim: "Business claim", edit: "Suggested edit", correction_flag: "Reported mistake",
+const KINDS: Record<string, string> = { new_business: "New business", claim: "Business claim", edit: "Suggested edit", correction_flag: "Reported mistake",
   removal_request: "Removal request", reported_reply: "Reported reply", event: "Event request", creator_work: "Creator work" };
 
 function outcome(r: Req): [string, string] {
@@ -31,7 +31,7 @@ function outcome(r: Req): [string, string] {
   if (r.status === "approved" && r.event_id && !r.action) {
     return [r.kind === "removal_request" ? "Event removed" : "Fixed", "tag-green"];
   }
-  const approved: Record<string, string> = { claim: "Approved: you're verified", edit: "Applied", removal_request: "Marked closed",
+  const approved: Record<string, string> = { new_business: "Listed: you're its owner", claim: "Approved: you're verified", edit: "Applied", removal_request: "Marked closed",
     correction_flag: "Accepted", event: "Approved, not published", creator_work: "Approved, not published" };
   return [approved[r.kind] ?? "Approved", "tag-green"];
 }
@@ -43,7 +43,16 @@ export default function MyRequests() {
   const token = session?.token;
   const load = useCallback(() => {
     setError(null);
-    api<Req[]>("/requests/mine").then(setItems).catch((e) => setError(e instanceof Error ? e.message : "Couldn't load your requests"));
+    api<Req[]>("/requests/mine").then((rows) => {
+      setItems(rows);
+      // An approved claim or new business makes them an owner. Pick that up without signing in again.
+      if (rows.some((r) => r.status === "approved" && (r.kind === "claim" || r.kind === "new_business"))) {
+        api<User>("/auth/me").then((me) => {
+          const now = getSession();
+          if (now && me.owned_businesses.join() !== now.user.owned_businesses.join()) setSession({ ...now, user: { ...now.user, ...me } });
+        }).catch(() => {});
+      }
+    }).catch((e) => setError(e instanceof Error ? e.message : "Couldn't load your requests"));
   }, []);
   useEffect(() => { setItems(null); if (token) load(); }, [token, load]);
 
@@ -70,6 +79,7 @@ export default function MyRequests() {
                       ? <Link href={`/events/${r.event_id}`} className="link">{r.event_title}</Link> : r.event_title}</h2>
                   )}
                   {!r.event_title && r.business && <h2 className="card-title"><Link href={`/businesses/${r.business.id}`} className="link">{r.business.name}</Link></h2>}
+                  {!r.event_title && !r.business && r.proposed_name && <h2 className="card-title">{r.proposed_name}</h2>}
                   {r.details && <p className="whitespace-pre-line text-sm">{r.details}</p>}
                   {r.reason && <p className="rounded-md bg-bone px-3 py-2 text-sm"><span className="font-medium text-ink">Admin&apos;s reason: </span>{r.reason}</p>}
                   <div className="flex flex-wrap items-center justify-between gap-2">

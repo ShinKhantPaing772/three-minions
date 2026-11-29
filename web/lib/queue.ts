@@ -44,6 +44,10 @@ export const SECTIONS: Section[] = [
     check: ["Contact the business with the phone or website already on its listing, not details given in the claim.",
       "Look for another verified owner or other claims on the same business.",
       "A verified owner's edits go live without review, so be sure first."] },
+  { slug: "new-businesses", kind: "new_business", name: "New businesses", decide: "Whether a business someone says they run should be listed.",
+    check: ["Look for the same business already in the directory, perhaps under another name.",
+      "Check the business is real from a public source, such as its sign, registration or website.",
+      "Approving makes the sender its verified owner, so be sure they run it."] },
   { slug: "suggested-edits", kind: "edit", name: "Suggested edits", decide: "Whether a change someone suggested to a business should go live.",
     check: ["Compare the current value with the suggested one.",
       "See where the current value came from, and how old it is.",
@@ -100,6 +104,10 @@ export function askFor(it: Item): Ask {
       approve: { label: "Verify owner", effect: "They can edit this business, and their edits go live at once.",
         confirm: `${it.submitted_by_name} will be able to edit ${business}, and their edits will go live without review. You can't undo this from the queue.` },
       reject: { label: "Reject", effect: "They get no access. The page doesn't change." } };
+    case "new_business": return { tag: "New business", question: `Add ${it.business_name ? `“${it.business_name}”` : "this business"} to the directory?`,
+      approve: { label: "Add business", effect: `It's listed in the directory, and ${it.submitted_by_name} becomes its verified owner.`,
+        confirm: `${it.business_name ?? "This business"} will be listed, and ${it.submitted_by_name} will be able to edit it without review. You can't undo this from the queue.` },
+      reject: { label: "Reject", effect: "Nothing is listed. They see your reason." } };
     case "edit": return { tag: "Suggested edit", question: `Change ${business}?`,
       approve: { label: "Apply edit", effect: "The suggested values go live, and the page records where they came from." },
       reject: { label: "Reject", effect: "The page stays as it is." } };
@@ -128,7 +136,7 @@ export function askFor(it: Item): Ask {
   }
 }
 
-const NAMES: Record<string, string> = { hours: "Opening hours", hours_note: "Hours note", booking_url: "Booking link", hours_exceptions: "Holiday and special hours", price_level: "Price level" };
+const NAMES: Record<string, string> = { subcategory: "Kind of business", street: "Street address", hours: "Opening hours", hours_note: "Hours note", booking_url: "Booking link", hours_exceptions: "Holiday and special hours", price_level: "Price level" };
 const DAYS: Record<string, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 export const fieldName = (k: string) => {
   const [top, sub] = k.split(".");
