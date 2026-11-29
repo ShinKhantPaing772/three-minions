@@ -9,13 +9,16 @@ import { AMENITIES, notOffered, offered } from "@/lib/amenities";
 import { OpenBadge } from "@/components/OpenBadge";
 import { Track } from "@/components/Track";
 import { TownMap } from "@/components/TownMap";
+import { dateTime } from "@/lib/format";
 import { fromSquare, type MapPlace } from "@/lib/geo";
 import { serverApi, serverApiIfFound } from "@/lib/api";
 import { clip, pageMeta } from "@/lib/site";
-import type { Business } from "@/lib/types";
+import type { Business, Deal, OwnerUpdate } from "@/lib/types";
 
 type Facts = { sources: Record<string, { source: string; as_of: string }>; last_updated?: string };
 const DAYS: [string, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
+const UPDATE_KINDS: Record<string, string> = { announcement: "Announcement", new_in: "New in", hiring: "Hiring", event: "Event", hours_change: "Hours change" };
+const postedOn = (u: OwnerUpdate) => dateTime(u.created.slice(0, 10));
 
 async function load(id: string) {
   const [b, facts] = await Promise.all([serverApiIfFound<Business>(`/businesses/${id}`), serverApiIfFound<Facts>(`/businesses/${id}/facts`)]);
@@ -84,6 +87,52 @@ function Source({ facts, field }: { facts: Facts; field: string }) {
   return <span className="meta mt-1 block font-normal tracking-normal">{s.source}, {s.as_of}</span>;
 }
 
+/** The verified owner's own posts, in their words, newest first. Hours changes sit with the hours instead. */
+function Updates({ updates }: { updates: OwnerUpdate[] }) {
+  if (!updates.length) return null;
+  return (
+    <section className="card space-y-3 text-sm">
+      <div>
+        <h2 className="section-title">Updates from the owner</h2>
+        <span className="meta mt-1 block">Posted by the verified owner</span>
+      </div>
+      <ul className="divide-y divide-line">
+        {updates.map((u) => (
+          <li key={u.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
+            <p className="meta"><span className="tag tag-plain mr-2">{UPDATE_KINDS[u.kind] ?? u.kind}</span>{postedOn(u)}</p>
+            <p>{u.text}</p>
+            {u.url && <a href={u.url} rel="noopener" className="link">More from the owner</a>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Only the deals running today, each with its end date and a link to the business's own page for it. */
+function Deals({ deals, facts }: { deals: Deal[]; facts: Facts }) {
+  if (!deals.length) return null;
+  return (
+    <section className="card space-y-3 text-sm">
+      <div>
+        <h2 className="section-title">Deals</h2>
+        <Source facts={facts} field="deals" />
+      </div>
+      <ul className="space-y-3">
+        {deals.map((d) => (
+          <li key={`${d.text}-${d.starts ?? ""}`} className="space-y-1">
+            <p>{d.text}</p>
+            <p className="meta">
+              {d.ends ? `Until ${dateTime(d.ends)}` : "Ongoing"}
+              {d.url && <> · <a href={d.url} rel="noopener" className="link">Details</a></>}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default async function BusinessPage({ params }: { params: Promise<{ id: string }> }) {
   const data = await load((await params).id);
   if (!data) notFound();
@@ -105,6 +154,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           <OpenBadge b={b} />
           {b.claim_status === "verified" && <span className="tag tag-blue">Run by a verified owner</span>}
         </div>
+        {b.data_note && <p className="w-fit rounded-md bg-yellow-wash px-3 py-2 text-sm font-medium text-yellow-ink">Note: {b.data_note}</p>}
         <EditableContact>
         <div className="flex flex-wrap gap-2 pt-2">
           {b.phone && <a data-contact="call" href={`tel:${b.phone}`} className="btn btn-primary"><Icon name="phone" />Call {b.phone}</a>}
@@ -128,6 +178,8 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
               </blockquote>
             )}
           </EditableText>
+          <Updates updates={b.updates ?? []} />
+          <Deals deals={b.live_deals ?? []} facts={facts} />
           <EditableAmenities><Amenities b={b} facts={facts} /></EditableAmenities>
           <section className="card space-y-2 text-sm">
             <h2 className="section-title">Where</h2>
@@ -152,6 +204,11 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           </div>
           {b.hours_note && <p className="text-sm">{b.hours_note}</p>}
           {b.today.note && <p className="rounded-md bg-yellow-wash px-3 py-2 text-sm font-medium text-yellow-ink">Today: {b.today.note}</p>}
+          {b.hours_updates?.map((u) => (
+            <p key={u.id} className="rounded-md bg-yellow-wash px-3 py-2 text-sm text-yellow-ink">
+              <span className="font-medium">From the owner, {postedOn(u)}:</span> {u.text}
+            </p>
+          ))}
           {b.hours ? (
             <table className="w-full text-sm tabular-nums">
               <tbody className="divide-y divide-line">

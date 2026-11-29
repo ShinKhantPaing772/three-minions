@@ -4,11 +4,21 @@ export type Business = {
   geo?: { lat: number; lon: number }; phone?: string | null; website?: string | null; booking_url?: string | null;
   hours?: Record<string, string[][]> | null; hours_note?: string | null; price_level?: string | null;
   tags?: string[]; payment?: string[]; attributes?: Record<string, unknown>;
-  owner_content?: { text?: string; edited?: string } | null; deals?: { title?: string; text?: string }[];
+  owner_content?: { text?: string; edited?: string } | null; deals?: Deal[];
   claim_status: string; open_now: boolean | null; schema_type?: string; last_updated?: string;
   today: { day: string; ranges: string[][]; note?: string | null; in_season: boolean };
   sources?: { fields: string[]; source: string; as_of: string }[];
+  /** A note about the listing itself, like a seasonal move or an honour box. */
+  data_note?: string | null;
+  /** Deals whose window includes today. */
+  live_deals?: Deal[];
+  /** The verified owner's unexpired updates, newest first (business page only). */
+  updates?: OwnerUpdate[];
+  /** Hours changes the owner posted since the hours were last checked (business page only). */
+  hours_updates?: OwnerUpdate[];
 };
+export type Deal = { text: string; url?: string | null; starts?: string | null; ends?: string | null };
+export type OwnerUpdate = { id: string; kind: string; created: string; expires?: string | null; text: string; url?: string | null };
 export type Category = { id: string; name: string; count: number };
 export type Notice = { id: string; kind: string; severity: string; issued: string; expires?: string | null; resolved?: string | null;
   street?: string | null; neighbourhood?: string | null; text: string; source: string; edited?: string | null; starts?: string | null;

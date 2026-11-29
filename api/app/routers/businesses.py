@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.security import is_admin, is_verified_owner, optional_user
 from app.db import get_db
 from app.models import Business, Record, User
+from app.services.business_posts import live_deals, owner_posts
 from app.services.facts import without_accounts
 from app.services.hours import open_now, today_hours
 
@@ -29,6 +30,7 @@ def public_business(b: Business, viewer: User | None = None, db: Session | None 
     data["claim_status"] = b.claim_status
     data["open_now"] = open_now(b.data)
     data["today"] = today_hours(b.data)
+    data["live_deals"] = live_deals(b.data)
     if db is not None:
         data["viewer_is_owner"] = is_verified_owner(db, viewer, b.id)
     return data
@@ -93,6 +95,7 @@ def get_business(business_id: str, request: Request, viewer: User | None = Depen
     if b is None:
         raise HTTPException(404, "No business with that id")
     out = public_business(b, viewer, db)
+    out.update(owner_posts(db, b.id, b.data))
     if is_admin(viewer):
         out["claim"] = b.data.get("claim")
     return out
