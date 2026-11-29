@@ -2,7 +2,7 @@ import random
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import is_admin, is_verified_owner, optional_user
@@ -175,9 +175,8 @@ def get_business(business_id: str, request: Request, viewer: User | None = Depen
 @router.get("/categories")
 def categories(db: Session = Depends(get_db)):
     rows = db.scalars(select(Record).where(Record.collection == "categories")).all()
-    counts: dict[str, int] = {}
-    for b in db.scalars(select(Business)).all():
-        counts[b.category] = counts.get(b.category, 0) + 1
+    # Counted by the database, so a page that shows the categories doesn't load every listing to do it.
+    counts = dict(db.execute(select(Business.category, func.count()).group_by(Business.category)).tuples().all())
     return [{**r.data, "count": counts.get(r.data["id"], 0)} for r in rows]
 
 
