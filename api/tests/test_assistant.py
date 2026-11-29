@@ -207,6 +207,48 @@ def test_a_card_shows_the_owners_hours_update_like_the_business_page(client, mod
             db.commit()
 
 
+def test_a_question_about_the_site_gets_our_own_words_not_the_models(client, model):
+    fake = model({"kind": "help", "topic": "claim"})
+    out = client.post(ASK, json={"question": "How do I claim my business?"}).json()
+    assert out["text"] == assistant.HELP["claim"] and out["cards"] == [] and out["kind"] == "other"
+    assert len(fake.calls) == 1  # no answer step, so nothing the model writes reaches the person
+    model({"kind": "help", "topic": "free pizza"})  # a topic we didn't write gets the usual pointer
+    assert client.post(ASK, json={"question": "Help?"}).json()["text"] == assistant.OTHER
+
+
+def test_no_events_on_the_days_asked_shows_whats_coming_up_next(client, model):
+    # Late on a Sunday, "this weekend" or "tonight" can have nothing left. The answer says so and shows what's next.
+    model({"kind": "event", "from": "2099-01-01", "to": "2099-01-01"})
+    out = client.post(ASK, json={"question": "What's on that day?"}).json()
+    upcoming = {e["id"] for e in client.get("/api/v1/events").json()}
+    assert out["cards"] and {c["id"] for c in out["cards"]} <= upcoming
+    assert out["search"]["from"] == now_in_town().date().isoformat() and "next events" in out["search"]["note"]
+
+
+def test_no_matching_notice_says_none_is_in_effect(client, model):
+    model({"kind": "notice", "queries": ["zzzz nothing says this"]})
+    out = client.post(ASK, json={"question": "When is garbage day?"}).json()
+    assert out["cards"] == [] and out["text"] == assistant.NO_NOTICE
+
+
+def test_open_late_is_decided_from_listed_hours_not_by_the_model(client, model):
+    # Only five listings reach the model, so a shuffled five could miss the one that closes last.
+    seen = {}
+
+    def keep(records):
+        seen["records"] = records
+        return cite_all(records)
+
+    model({"kind": "business", "queries": [], "category": "food-drink", "order": "closes_latest"}, keep)
+    out = client.post(ASK, json={"question": "What closes last today?"}).json()
+    every = client.get("/api/v1/businesses", params={"category": "food-drink", "limit": 100}).json()["items"]
+    keys = [assistant._today_edge(b, "closes_latest") for b in every]
+    shown = [assistant._today_edge(c, "closes_latest") for c in out["cards"]]
+    assert shown == sorted(shown) and shown[0] == min(keys)  # the latest closer in the whole search comes first
+    assert "close today" in out["search"]["note"]
+    assert any(r.get("street") for r in seen["records"])  # so "where is it?" can be answered
+
+
 def test_answers_name_no_accounts_and_no_emails(client, model):
     for plan in ({"kind": "business", "queries": ["bakery"]}, {"kind": "event"}, {"kind": "notice"}):
         model(plan)
