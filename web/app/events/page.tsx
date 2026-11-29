@@ -25,6 +25,7 @@ function Row({ l, today, bounded }: { l: Listing; today: string; bounded: boolea
   const thisWeek = l.day <= addDays(today, 6);
   const series = repeats(e);
   const place = placeName(e);
+  const off = e.event_status === "cancelled" || e.event_status === "postponed";
   return (
     <li className="card-hover flex gap-3 p-3 sm:gap-4 sm:px-4">
       <div aria-hidden="true" className={`flex w-14 shrink-0 flex-col items-center justify-center rounded-lg py-1.5 ${thisWeek ? "bg-blue-wash text-blue-ink" : "bg-bone text-muted"}`}>
@@ -42,6 +43,10 @@ function Row({ l, today, bounded }: { l: Listing; today: string; bounded: boolea
           {thisWeek && <span className="tag tag-blue">{l.day === today ? "Today" : "This week"}</span>}
           {STATUS[e.event_status] && <span className={`tag ${e.event_status === "cancelled" ? "tag-red" : "tag-yellow"}`}>{STATUS[e.event_status]}</span>}
           {e.is_free && <span className="tag tag-green">Free</span>}
+          {/* How to get in: register here on Fergie, or with the organizer's own RSVP. Not shown once it's off. */}
+          {!off && (e.registration
+            ? <span className="tag tag-plain">Registration required · on Fergie</span>
+            : e.rsvp_url && <span className="tag tag-plain">RSVP with organizer</span>)}
           {!!e.rsvps?.going && <span className="meta">{e.rsvps.going} going</span>}
           {series && <span className="meta">{series.rule}{bounded && l.more ? ` · ${l.more} more ${l.more === 1 ? "date" : "dates"} in this range` : ""}</span>}
         </p>
