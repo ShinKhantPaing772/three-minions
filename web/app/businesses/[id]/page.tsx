@@ -11,7 +11,7 @@ import { ShoutoutForm } from "@/components/ShoutoutForm";
 import { Track } from "@/components/Track";
 import { TownMap } from "@/components/TownMap";
 import { VisitPanel } from "@/components/VisitPanel";
-import { clockRanges, daysAway } from "@/lib/clock";
+import { clockRangeList, daysAway } from "@/lib/clock";
 import { capital, exceptionDay, languageName, seasonText, seasonWindow, socialLinks, upcomingExceptions } from "@/lib/businessFacts";
 import { townToday } from "@/lib/eventRange";
 import { dateTime } from "@/lib/format";
@@ -280,7 +280,7 @@ function SpecialHours({ b, facts }: { b: Business; facts: Facts }) {
             {days.map((e) => (
               <li key={e.date} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
                 <span>{exceptionDay(e)}{e.note && <span className="block text-xs text-muted">{e.note}</span>}</span>
-                <span className="tabular-nums">{e.closed || !e.hours?.length ? "Closed" : clockRanges(e.hours)}</span>
+                <span className="tabular-nums">{e.closed || !e.hours?.length ? "Closed" : <Ranges ranges={e.hours} />}</span>
               </li>
             ))}
           </ul>
@@ -368,6 +368,11 @@ function Offers({ deals, facts }: { deals: Deal[]; facts: Facts }) {
   );
 }
 
+/** Opening times, each range kept whole: on a narrow card a range never splits across two lines. */
+function Ranges({ ranges }: { ranges: string[][] }) {
+  return <>{clockRangeList(ranges).map((r, i) => <span key={r}>{i > 0 && ", "}<span className="whitespace-nowrap">{r}</span></span>)}</>;
+}
+
 export default async function BusinessPage({ params }: { params: Promise<{ id: string }> }) {
   const data = await load((await params).id);
   if (!data) notFound();
@@ -442,10 +447,10 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
                   const mark = d === b.today.day ? "Today" : d === nextWeekday ? "Opens next" : null;
                   return (
                     <tr key={d} className={d === b.today.day ? "bg-bone font-semibold text-ink" : d === nextWeekday ? "font-semibold text-ink" : ""}>
-                      <th scope="row" className="px-2 py-2 text-left font-[inherit]">
-                        {label}{mark && <span className={`tag ml-2 ${mark === "Today" ? "tag-plain !bg-surface" : "tag-green"}`}>{mark}</span>}
+                      <th scope="row" className="px-1.5 py-2 text-left font-[inherit] sm:px-2">
+                        {label}{mark && <span className={`tag mt-1 !flex w-fit sm:mt-0 sm:ml-2 sm:!inline-flex ${mark === "Today" ? "tag-plain !bg-surface" : "tag-green"}`}>{mark}</span>}
                       </th>
-                      <td className="px-2 py-2 text-right">{b.hours?.[d]?.length ? clockRanges(b.hours[d]) : "Closed"}</td>
+                      <td className="px-1.5 py-2 text-right sm:px-2">{b.hours?.[d]?.length ? <Ranges ranges={b.hours[d]} /> : "Closed"}</td>
                     </tr>
                   );
                 })}

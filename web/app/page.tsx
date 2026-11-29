@@ -60,8 +60,11 @@ export default async function Home() {
             <Link href="/demo" className="link">Try the demo</Link>
           </p>
           {!!town?.nearby_places?.length && (
-            <p className="rise meta" style={{ "--index": 5 } as React.CSSProperties}>
-              By car: {town.nearby_places.map((n) => `${n.name}${n.kind ? ` (${n.kind})` : ""}${n.drive_minutes ? ` ${n.drive_minutes} min` : ""}`).join(" · ")}
+            <p className="rise text-sm text-muted" style={{ "--index": 5 } as React.CSSProperties}>
+              <span className="font-medium text-ink">Nearby by car:</span>{" "}
+              {town.nearby_places.map((n, i) => (
+                <span key={n.name}>{i > 0 && " · "}<span className="whitespace-nowrap">{n.name}{n.drive_minutes ? `, ${n.drive_minutes} min` : ""}</span></span>
+              ))}
             </p>
           )}
         </div>

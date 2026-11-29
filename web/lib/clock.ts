@@ -9,6 +9,8 @@ export function clock(hhmm: string): string {
 }
 
 export const clockRanges = (ranges: string[][]) => ranges.map(([from, to]) => `${clock(from)}–${clock(to)}`).join(", ");
+/** Each range as its own piece, so a page can keep one range on one line and let only the gaps between ranges wrap. */
+export const clockRangeList = (ranges: string[][]) => ranges.map(([from, to]) => `${clock(from)}–${clock(to)}`);
 
 const noonOf = (day: string) => new Date(`${day}T12:00:00Z`);
 const daysBetween = (from: string, to: string) => Math.round((noonOf(to).getTime() - noonOf(from).getTime()) / 86_400_000);
