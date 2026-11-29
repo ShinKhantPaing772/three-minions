@@ -59,6 +59,7 @@ export function TownMap({ businesses, places, focus, single }: { businesses: Map
   const narrow = width < 420;
   const height = Math.round(width * (single ? (narrow ? 0.95 : 0.62) : width < 480 ? 1 : 0.75));
   const placed = businesses.filter((b) => b.geo);
+  const unplaced = businesses.filter((b) => !b.geo);
   const shown = placed;
   const chosen = shown.find((b) => b.id === selected) ?? null;
 
@@ -267,6 +268,13 @@ export function TownMap({ businesses, places, focus, single }: { businesses: Map
             <div className="border-t border-line p-2">
               <Pagination compact label="Pages of the places list" page={listAt} last={listPages} onPage={setListPage} />
             </div>
+          )}
+          {/* A place with no known location isn't guessed onto the map, but it isn't left out without a word either. */}
+          {unplaced.length > 0 && (
+            <p className="border-t border-line px-4 py-3 text-sm text-muted">
+              Not on the map because where it is isn&apos;t known yet:{" "}
+              {unplaced.map((b, i) => <span key={b.id}>{i > 0 && ", "}<Link href={`/businesses/${b.id}`} className="link">{b.name}</Link></span>)}
+            </p>
           )}
         </div>
       </div>

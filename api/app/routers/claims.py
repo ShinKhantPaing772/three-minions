@@ -10,6 +10,7 @@ from app.core.security import is_admin, is_verified_owner, optional_user, requir
 from app.db import get_db
 from app.models import Business, FactChange, ReviewItem, User
 from app.services.facts import apply_changes, confirm_facts, fact_sources, without_accounts
+from app.services import new_business
 from app.services.hours import now_in_town
 from app.services.ratelimit import limit
 
@@ -23,7 +24,7 @@ def _business(db: Session, business_id: str) -> Business:
     return b
 
 
-def _queue(db: Session, kind: str, business_id: str, by: str | None, details: str, **extra) -> ReviewItem:
+def _queue(db: Session, kind: str, business_id: str | None, by: str | None, details: str, **extra) -> ReviewItem:
     item = ReviewItem(id=f"rq_{secrets.token_hex(4)}", kind=kind, status="pending", business_id=business_id,
                       submitted_by=by, submitted=now_in_town().strftime("%Y-%m-%dT%H:%M"),
                       data={"details": details, **extra})
@@ -51,6 +52,46 @@ def claim(business_id: str, body: ClaimIn, request: Request,
     item = _queue(db, "claim", business_id, user.id, body.details.strip())
     return {"status": "pending", "queue_id": item.id,
             "message": "Thanks. An admin will check your claim before you can edit this page."}
+
+
+class NewBusinessIn(BaseModel):
+    name: str = Field(max_length=200)
+    category: str = Field(max_length=64)
+    subcategory: str | None = Field(None, max_length=64)
+    street: str = Field(max_length=200)
+    neighbourhood: str = Field(max_length=64)
+    description: str | None = Field(None, max_length=2000)
+    phone: str | None = Field(None, max_length=40)
+    website: str | None = Field(None, max_length=500)
+    details: str = Field(min_length=10, max_length=1000, description="How an admin can confirm you run it")
+
+
+@router.get("/business-requests/options")
+def new_business_options(db: Session = Depends(get_db)):
+    """The categories and neighbourhoods a new listing can choose from."""
+    return {"categories": [{"id": k, "name": v} for k, v in new_business.categories(db).items()],
+            "neighbourhoods": [{"id": k, "name": v} for k, v in new_business.neighbourhoods(db).items()]}
+
+
+@router.post("/business-requests", status_code=202)
+def request_new_business(body: NewBusinessIn, request: Request,
+                         user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
+    """Ask to add a business you run. Nothing is listed until an admin approves it."""
+    try:
+        proposed = new_business.clean(db, body.model_dump())
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    # Counted once the form is filled in properly, so fixing a mistake doesn't use up a try.
+    limit(request, "new_business", 10, 3600)
+    if (b := new_business.already_listed(db, proposed["name"], proposed["street"])):
+        raise HTTPException(409, f"{b.name} is already listed. If you run it, open its page and claim it.")
+    for it in db.scalars(select(ReviewItem).where(ReviewItem.kind == "new_business", ReviewItem.status == "pending",
+                                                  ReviewItem.submitted_by == user.id)).all():
+        if (it.data.get("proposed") or {}).get("name", "").lower() == proposed["name"].lower():
+            raise HTTPException(409, "You've already asked to add this business. It's waiting for review.")
+    item = _queue(db, "new_business", None, user.id, body.details.strip(), proposed=proposed)
+    return {"status": "pending", "queue_id": item.id,
+            "message": "Thanks. An admin will check it before it's listed. You'll be its owner once it is."}
 
 
 class EditIn(BaseModel):
@@ -128,6 +169,8 @@ def my_requests(user: User = Depends(require_signed_in), db: Session = Depends(g
             out[-1] |= {"action": it.data["action"], "event_id": it.data.get("event_id"), "event_title": it.data.get("event_title"),
                         "suggested": bool(it.data.get("suggested")), "revised": it.data.get("revised"),
                         "editable": it.status == "pending" and it.data["action"] in ("create", "edit")}
+        elif it.kind == "new_business":
+            out[-1]["proposed_name"] = (it.data.get("proposed") or {}).get("name")
         elif it.kind in ("correction_flag", "removal_request") and it.data.get("event_id"):
             out[-1] |= {"event_id": it.data["event_id"], "event_title": it.data.get("event_title")}
     return out

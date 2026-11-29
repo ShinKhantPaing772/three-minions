@@ -46,7 +46,7 @@ def options(kind: str, decision: str, action: str | None = None) -> tuple[str, .
         return REMOVING_WORDS
     if kind == "correction_flag":
         return ("already_right", "unverified", "other")
-    if kind in ("claim", "creator_work"):
+    if kind in ("claim", "creator_work", "new_business"):
         return ("unverified", "wrong_info", "duplicate", "other")
     if kind == "edit":
         return ("unverified", "wrong_info", "duplicate", "personal_info", "spam", "other")

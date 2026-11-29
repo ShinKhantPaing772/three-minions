@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { demoLogin, homeFor, login, type DemoRole, type Session } from "@/lib/api";
+import { demoLogin, homeFor, login, safeNext, type DemoRole, type Session } from "@/lib/api";
 
 const DEMOS: { role: DemoRole; label: string; hint: string }[] = [
   { role: "admin", label: "Demo admin", hint: "Work the review queue" },
@@ -24,7 +24,8 @@ export default function LoginPage() {
     setError(null);
     try {
       const s = await fn();
-      router.push(homeFor(s.user));
+      // Back to the page that asked them to sign in, if there was one.
+      router.push(safeNext(new URLSearchParams(window.location.search).get("next")) ?? homeFor(s.user));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sign-in failed");
     } finally {

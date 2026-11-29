@@ -9,7 +9,7 @@ from app.core.security import require_admin
 from app.db import get_db
 from app.models import BoardPost, Business, BusinessRole, Record, Reply, ReviewItem, User
 from app.services import events as event_rules
-from app.services import appeals, fair, review_context
+from app.services import appeals, fair, new_business, review_context
 from app.services.facts import apply_changes
 from app.services.hours import now_in_town
 
@@ -58,6 +58,14 @@ def _item_out(db: Session, it: ReviewItem) -> dict:
         out["claim_status"] = b.claim_status
         if it.kind == "claim" and b.claim_status == "verified":
             out["warning"] = "This business already has a verified owner. Approving replaces nothing; check first."
+    if it.kind == "new_business" and not it.business_id:
+        p = d.get("proposed") or {}
+        out["business_name"] = p.get("name")
+        # Shown by name, as the sender chose them.
+        out["proposed"] = {**p, "category": new_business.categories(db).get(p.get("category"), p.get("category")),
+                           "neighbourhood": new_business.neighbourhoods(db).get(p.get("neighbourhood"), p.get("neighbourhood"))}
+        if p.get("name") and (same := new_business.already_listed(db, p["name"])):
+            out["warning"] = f"A business called {same.name} is already listed. Check it isn't the same one."
     if it.kind == "reported_reply" and it.submitted_by is None and d.get("removed_by"):
         out["submitted_by_name"] = "An admin, without a report"
     if it.status != "pending":
@@ -92,6 +100,11 @@ def _archived(db: Session, it: ReviewItem, out: dict) -> None:
     # this site hold the claimant's words.
     if it.kind == "claim" and d.get("decided"):
         out |= {"withheld": "claim", "details": None}
+    # A new listing's proof can hold contact details too. Turned down, its facts were never public.
+    if it.kind == "new_business" and d.get("decided"):
+        out |= {"withheld": "claim", "details": None}
+        if it.status == "rejected":
+            out |= {"withheld": "turned_down", "proposed": None, "business_name": None}
 
 
 def _decided_posts(db: Session) -> list[dict]:
@@ -334,6 +347,10 @@ def decide(item_id: str, body: DecisionIn, admin: User = Depends(require_admin),
                 u.roles = [*(u.roles or []), "business_owner"]
                 flag_modified(u, "roles")
             effect = "Owner verified"
+        elif approve and it.kind == "new_business":
+            created = new_business.create(db, it, stamp)
+            it.business_id = created.id
+            effect = "Business added"
         elif approve and it.kind == "edit" and b:
             effect = apply_changes(db, b, it.data.get("proposed") or {}, by=it.submitted_by,
                                    source=f"suggested by a resident, approved by admin {stamp}")
