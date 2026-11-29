@@ -2,13 +2,15 @@
 model says: answers come from public records, in the search's order, with nothing made up added."""
 import json
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from app.core.config import settings
 from app.db import SessionLocal
 from app.models import Record
-from app.services import llm, ratelimit
+from app.services import assistant, llm, ratelimit
 from app.services.assistant import Plan
 from app.services.hours import now_in_town
 from tests.conftest import token
@@ -110,6 +112,18 @@ def test_the_model_gets_each_days_hours_so_it_never_guesses_tomorrow_from_today(
     assert len(week) == 7 and any(label.endswith("(today)") for label in week)
     assert all(hours.startswith("closed") for label, hours in week.items() if label[:3] in ("Sun", "Mon"))
     assert any(hours.startswith("7 AM to") for label, hours in week.items() if label[:3] in ("Tue", "Wed", "Thu"))
+
+
+def test_the_search_instructions_never_change_so_spur_can_reuse_them(client, model, monkeypatch):
+    # Spur answers in a second or two when a prompt opens with words it has seen, and can take 30 seconds or more
+    # when it hasn't. The time and dates go with the question, so the instructions are the same for every question.
+    fake = model({"kind": "other"})
+    for when, question in ((datetime(2026, 11, 29, 9, 5), "Coffee?"), (datetime(2026, 12, 3, 18, 40), "Any events?")):
+        monkeypatch.setattr(assistant, "now_in_town", lambda when=when: when.replace(tzinfo=ZoneInfo("America/Toronto")))
+        client.post(ASK, json={"question": question})
+    (first_system, first_user), (second_system, second_user) = fake.calls
+    assert first_system == second_system and "2026-11-29" not in first_system
+    assert "Today is 2026-11-29" in first_user and "Today is 2026-12-03" in second_user
 
 
 def test_made_up_phone_numbers_and_links_are_taken_out_of_the_answer(client, model):

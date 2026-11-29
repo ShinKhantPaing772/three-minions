@@ -155,9 +155,9 @@ def _weekend(today: date) -> tuple[date, date]:
     return saturday, saturday + timedelta(days=1)
 
 
-def _plan_system(now: datetime, categories: dict[str, str]) -> str:
-    today = now.date()
-    saturday, sunday = _weekend(today)
+def _plan_system(categories: dict[str, str]) -> str:
+    """The same words for every question, on purpose: Spur answers in a second or two when it has seen a prompt's
+    opening before, and can take 30 seconds or more when it hasn't. So the time and dates go with the question."""
     return f"""You turn a question about Fergie, a small town in Ontario, into one search of the town portal's listings.
 Reply with one JSON object and nothing else, with these keys:
 "kind": "business", "event", "notice", "emergency" or "other"
@@ -175,10 +175,16 @@ Which kind:
 - emergency: someone may be in danger right now, such as a fire, a medical emergency or a crime happening now
 - other: anything else, including greetings and questions the town's listings can't answer
 
-Right now it is {_now_words(now)} in Fergie.
-Today is {today}, and tomorrow is {today + timedelta(days=1)}. This weekend is {saturday} to {sunday}. The next 7 days are {today} to {today + timedelta(days=6)}.
+The message says what day and time it is in Fergie.
 Category ids: {", ".join(f"{k} ({v})" for k, v in categories.items())}
 Amenity ids: {", ".join(amenity_rules.FILTERS)}"""
+
+
+def _plan_dates(now: datetime) -> str:
+    today = now.date()
+    saturday, sunday = _weekend(today)
+    return (f"Right now it is {_now_words(now)} in Fergie. Today is {today}, and tomorrow is {today + timedelta(days=1)}. "
+            f"This weekend is {saturday} to {sunday}. The next 7 days are {today} to {today + timedelta(days=6)}.\n\n")
 
 
 ANSWER_SYSTEM = """You answer a question about Fergie, a small town in Ontario, using only the LISTINGS at the end, which come from the town portal.
@@ -453,8 +459,11 @@ def ask(db: Session, question: str, earlier: list[Turn]) -> dict:
     now = now_in_town()
     categories = _categories(db)
     try:
-        plan = Plan.model_validate(llm.complete_json(_plan_system(now, categories), _conversation(earlier) + f"Latest question: {question}",
-                                                     timeout=20.0, attempts=2))
+        # The first question after the server starts, or after Spur has forgotten the prompt, can take 30 seconds or
+        # more; later ones take a second or two. Waiting this long lets that first one through; the panel says it's still looking.
+        plan = Plan.model_validate(llm.complete_json(_plan_system(categories),
+                                                     _plan_dates(now) + _conversation(earlier) + f"Latest question: {question}",
+                                                     timeout=40.0, attempts=2))
     except ValidationError as e:
         raise llm.ModelUnavailable("The search wasn't readable") from e
     if plan.category not in categories:

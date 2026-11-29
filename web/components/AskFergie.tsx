@@ -56,25 +56,66 @@ function twelve(hhmm: string): string {
   return `${hour % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${hour < 12 ? "AM" : "PM"}`;
 }
 
-/** The "Ask Fergie" button in the header, and its panel. */
+const GAP = 16; // the round button's distance from the bottom and right edges, in pixels
+const BUTTON = 56; // its size
+
+/** How far to lift the corner button so it sits above the cookie banner while that's showing, instead of covering its buttons. */
+function useBannerLift(): number {
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    let watched: HTMLElement | null = null;
+    const measure = () => {
+      const banner = document.querySelector<HTMLElement>('[role="region"][aria-label="Cookie choice"]');
+      if (banner !== watched) {
+        if (watched) sizes.unobserve(watched);
+        if (banner) sizes.observe(banner);
+        watched = banner;
+      }
+      // Its height plus its own gap from the bottom. Neither moves while it slides in, so this is right from the start.
+      setLift(banner ? banner.offsetHeight + parseFloat(getComputedStyle(banner).bottom || "0") : 0);
+    };
+    const sizes = new ResizeObserver(measure);
+    const added = new MutationObserver(measure); // the banner appears after the page loads and goes once someone chooses
+    added.observe(document.body, { childList: true });
+    window.addEventListener("fergie-consent", measure);
+    measure();
+    return () => { sizes.disconnect(); added.disconnect(); window.removeEventListener("fergie-consent", measure); };
+  }, []);
+  return lift;
+}
+
+/** A speech bubble. With the button's name for screen readers and its tooltip, it's the button's only label. */
+function ChatIcon() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path strokeWidth="1.75" d="M6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5v-8A2.5 2.5 0 0 1 6.5 3Z" />
+      <path strokeWidth="2.5" d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01" />
+    </svg>
+  );
+}
+
+/** The round "Ask Fergie" button in the bottom right corner of every page, and its panel. */
 export function AskFergie() {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const path = usePathname();
-  // On a phone the panel covers the page, so opening another page closes it. Wider, it stays beside the page.
+  const lift = useBannerLift();
+  // On a phone the panel covers the page, so opening another page closes it. Wider, it stays open above the button.
   useEffect(() => { if (window.matchMedia(SMALL).matches) setOpen(false); }, [path]);
+  const name = open ? "Close Ask Fergie" : "Ask Fergie";
   return (
     <>
       <button ref={button} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="ask-fergie"
-        aria-label="Ask Fergie" className="btn btn-secondary whitespace-nowrap px-3">
-        <Icon name="search" />Ask<span className="hidden sm:inline"> Fergie</span>
+        aria-label={name} title={name} style={{ bottom: GAP + lift }}
+        className={`fixed right-4 z-[45] flex size-14 items-center justify-center rounded-full bg-ink text-canvas shadow-lg transition-[bottom,scale] duration-200 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none print:hidden ${open ? "max-sm:hidden" : ""}`}>
+        {open ? <Icon name="close" size={24} /> : <ChatIcon />}
       </button>
-      {open && <Panel onClose={() => { setOpen(false); button.current?.focus(); }} />}
+      {open && <Panel bottom={GAP + lift + BUTTON + 12} onClose={() => { setOpen(false); button.current?.focus(); }} />}
     </>
   );
 }
 
-function Panel({ onClose }: { onClose: () => void }) {
+function Panel({ bottom, onClose }: { bottom: number; onClose: () => void }) {
   const [messages, setMessages] = useState<Message[]>(load);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -88,7 +129,8 @@ function Panel({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     save(messages);
-    log.current?.scrollTo({ top: log.current.scrollHeight });
+    // The newest message in view. With none yet, the introduction reads from its first line.
+    if (messages.length) log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [messages, busy]);
 
   useEffect(() => {
@@ -130,9 +172,10 @@ function Panel({ onClose }: { onClose: () => void }) {
     }
   }
 
+  // On a phone it fills the screen. Wider, it's a card standing on the round button, as tall as fits above it.
   return createPortal(
-    <div id="ask-fergie" role="dialog" aria-labelledby={titleId}
-      className="ask-panel fixed inset-y-0 right-0 z-[55] flex w-full flex-col border-l border-line bg-canvas shadow-xl sm:w-[26rem] print:hidden">
+    <div id="ask-fergie" role="dialog" aria-labelledby={titleId} style={{ "--ask-bottom": `${bottom}px` } as React.CSSProperties}
+      className="ask-panel fixed inset-0 z-[55] flex flex-col bg-canvas print:hidden sm:inset-auto sm:right-4 sm:bottom-[var(--ask-bottom)] sm:h-[min(38rem,calc(100dvh_-_var(--ask-bottom)_-_1rem))] sm:w-[24rem] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-line sm:shadow-xl">
       <div className="flex min-h-14 items-center justify-between gap-2 border-b border-line pl-4 pr-2">
         <h2 id={titleId} className="font-serif text-xl tracking-tight text-ink">Ask Fergie</h2>
         <div className="flex items-center gap-2">
