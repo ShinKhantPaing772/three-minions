@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 
+import { IconAction } from "./IconAction";
 import { ReportReply } from "./PostActions";
 import { useSession } from "./useSession";
 
@@ -19,6 +20,19 @@ export type BoardReply = {
   depth?: number;
   deleted?: boolean;
 };
+
+const WASHES = ["bg-blue-wash text-blue-ink", "bg-green-wash text-green-ink", "bg-yellow-wash text-yellow-ink"];
+
+/** The author's first letter on a pale circle, the same colour for the same name, so a thread is easy to scan.
+ *  The name is written beside it, so screen readers skip the circle. */
+function Initial({ name, small }: { name: string; small: boolean }) {
+  const wash = WASHES[[...name].reduce((n, ch) => n + ch.codePointAt(0)!, 0) % WASHES.length];
+  return (
+    <span aria-hidden="true" className={`flex shrink-0 items-center justify-center rounded-full font-semibold uppercase ${wash} ${small ? "size-7 text-xs sm:size-8 sm:text-sm" : "size-8 text-sm sm:size-10 sm:text-base"}`}>
+      {[...name.trim()][0]}
+    </span>
+  );
+}
 
 /** Top-level replies in time order, each followed by its own answers. Orphans (parent hidden) show at top level. */
 function threads(replies: BoardReply[]) {
@@ -49,15 +63,16 @@ export function ReplyThread({ postId, replies }: { postId: string; replies: Boar
   }
 
   return (
-    <ul className="divide-y divide-line">
+    <ul className="space-y-4 pt-2">
       {threads(replies).map(({ reply, answers }) => (
-        <li key={reply.id} className="py-4">
+        // One card for each conversation: a reply and the answers to it.
+        <li key={reply.id} className="card !p-4 sm:!p-5">
           <ReplyItem postId={postId} reply={reply} mine={mine.has(reply.id)} signedIn={!!session} />
           {answers.length > 0 && (
-            <ul className="mt-3 space-y-3 border-l border-edge pl-4 sm:ml-4">
+            <ul aria-label={reply.deleted ? "Answers" : `Answers to ${reply.author}`} className="mt-4 space-y-4 border-l-2 border-edge pl-3 sm:ml-5 sm:pl-5">
               {answers.map((a) => (
                 <li key={a.id}>
-                  <ReplyItem postId={postId} reply={a} mine={mine.has(a.id)} signedIn={!!session} />
+                  <ReplyItem postId={postId} reply={a} mine={mine.has(a.id)} signedIn={!!session} answer />
                 </li>
               ))}
             </ul>
@@ -68,18 +83,21 @@ export function ReplyThread({ postId, replies }: { postId: string; replies: Boar
   );
 }
 
-function ReplyItem({ postId, reply, mine, signedIn }: { postId: string; reply: BoardReply; mine: boolean; signedIn: boolean }) {
-  if (reply.deleted) return <p className="meta py-1 italic">This reply was deleted by its author.</p>;
-  return <LiveReply postId={postId} reply={reply} mine={mine} signedIn={signedIn} />;
+type ItemProps = { postId: string; reply: BoardReply; mine: boolean; signedIn: boolean; answer?: boolean };
+
+function ReplyItem(props: ItemProps) {
+  if (props.reply.deleted) return <p className="rounded-md bg-bone px-3 py-2 text-sm italic text-muted">This reply was deleted by its author.</p>;
+  return <LiveReply {...props} />;
 }
 
-function LiveReply({ postId, reply, mine, signedIn }: { postId: string; reply: BoardReply; mine: boolean; signedIn: boolean }) {
+function LiveReply({ postId, reply, mine, signedIn, answer = false }: ItemProps) {
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "reply" | "edit" | "delete">("view");
   const [text, setText] = useState(reply.text ?? "");
   const [shown, setShown] = useState({ text: reply.text, edited: reply.edited });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [reportSlot, setReportSlot] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => { setShown({ text: reply.text, edited: reply.edited }); }, [reply.text, reply.edited]);
 
@@ -127,21 +145,28 @@ function LiveReply({ postId, reply, mine, signedIn }: { postId: string; reply: B
 
   const fieldId = `${mode}-${reply.id}`;
   return (
-    <div className="text-sm">
-      {mode === "edit" ? null : <p className="whitespace-pre-line">{shown.text}</p>}
-      {mode !== "edit" && (
-        <div className="meta mt-1">
-          <p>{reply.author} · {dateTime(reply.created)}{shown.edited ? <span title={`Edited ${dateTime(shown.edited)}`}> · edited</span> : null}</p>
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {signedIn && (
-            <button type="button" className="link" onClick={() => open("reply")} aria-expanded={mode === "reply"}>Reply</button>
-          )}
-          {mine && <button type="button" className="link" onClick={() => open("edit")}>Edit</button>}
-          {mine && <button type="button" className="link" onClick={() => { setErr(null); setMode("delete"); }}>Delete</button>}
-          {!mine && <ReportReply replyId={reply.id} />}
-          </p>
-        </div>
-      )}
+    <div className="flex gap-2 sm:gap-3">
+      <Initial name={reply.author ?? "A neighbour"} small={answer} />
+      <div className="min-w-0 flex-1 text-sm">
+      {/* Who and when come first, with the actions at the top right. Where there isn't room
+          beside the name, as on a phone, the actions drop to their own line. */}
+      <div className="flex flex-wrap items-start gap-x-2">
+        <p className="flex min-w-0 flex-1 basis-44 flex-wrap items-baseline gap-x-2">
+          <span className="text-base font-semibold text-ink">{reply.author}</span>
+          {mine && <span className="tag tag-blue">You</span>}
+          <span className="text-sm text-muted">{dateTime(reply.created)}{shown.edited ? <span title={`Edited ${dateTime(shown.edited)}`}> · edited</span> : null}</span>
+        </p>
+        {mode !== "edit" && (
+          <div className="-my-2 -mr-2 ml-auto flex flex-wrap items-center justify-end">
+            {signedIn && <IconAction icon="reply" label="Reply" about={`to ${reply.author}`} onClick={() => open("reply")} expanded={mode === "reply"} />}
+            {mine && <IconAction icon="edit" label="Edit" onClick={() => open("edit")} />}
+            {mine && <IconAction icon="delete" label="Delete" onClick={() => { setErr(null); setMode("delete"); }} />}
+            {!mine && <ReportReply replyId={reply.id} iconSlot={reportSlot} />}
+          </div>
+        )}
+      </div>
+      {mode !== "edit" && <p className="mt-1.5 whitespace-pre-line break-words text-[1.0625rem] leading-relaxed text-ink">{shown.text}</p>}
+      <div ref={setReportSlot} className="[&_button]:text-left" />
       {mode === "delete" && (
         <div role="group" aria-label="Confirm delete" className="mt-2 flex flex-wrap items-center gap-2">
           <p className="w-full">Delete this reply? This can&apos;t be undone.</p>
@@ -167,6 +192,7 @@ function LiveReply({ postId, reply, mine, signedIn }: { postId: string; reply: B
           </div>
         </form>
       )}
+      </div>
     </div>
   );
 }

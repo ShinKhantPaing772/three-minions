@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { api } from "@/lib/api";
 
+import { IconAction } from "./IconAction";
 import { ShareButton } from "./ShareButton";
 import { useSession } from "./useSession";
 
@@ -73,14 +75,14 @@ export function PostActions({ id, title, counts }: { id: string; title: string; 
   );
 }
 
-export function ReportReply({ replyId }: { replyId: string }) {
+/** With `iconSlot`, the report is a flag icon, matching the actions beside it, and what follows
+ *  is shown in that element, under the reply, so it doesn't push in above the words reported. */
+export function ReportReply({ replyId, iconSlot }: { replyId: string; iconSlot?: HTMLElement | null }) {
   const { session } = useSession();
   const [state, setState] = useState<"idle" | "open" | "sending" | "sent">("idle");
   const [failed, setFailed] = useState(false);
+  const asIcon = iconSlot !== undefined;
   if (!session) return null;
-  if (state === "sent") return <span>Reported. Thanks.</span>;
-  if (state === "sending") return <span role="status">Sending report…</span>;
-  if (state === "idle") return <button className="link" onClick={() => setState("open")}>Report</button>;
   const send = async (reason: string) => {
     setFailed(false);
     setState("sending");
@@ -92,12 +94,24 @@ export function ReportReply({ replyId }: { replyId: string }) {
       setState("open");
     }
   };
-  return (
+  const choices = (
     <span className="space-x-2">
       <button className="link" onClick={() => send("personal_info")}>Shares someone&apos;s personal info</button>
       <button className="link" onClick={() => send("unkind")}>Unkind</button>
       <button className="link" onClick={() => send("spam")}>Spam</button>
       {failed && <span role="alert" className="text-red-ink">Report not sent. Try again.</span>}
     </span>
+  );
+  const step = state === "sent" ? <span role="status">Reported. Thanks.</span>
+    : state === "sending" ? <span role="status">Sending report…</span>
+    : state === "open" ? choices : null;
+  if (!asIcon) return step ?? <button className="link" onClick={() => setState("open")}>Report</button>;
+  return (
+    <>
+      {/* Pressing the flag again closes the choices. */}
+      {state !== "sent" && <IconAction icon="report" label="Report" expanded={state !== "idle"}
+        onClick={() => { if (state === "sending") return; setFailed(false); setState(state === "open" ? "idle" : "open"); }} />}
+      {step && iconSlot && createPortal(<p className="mt-2">{step}</p>, iconSlot)}
+    </>
   );
 }
