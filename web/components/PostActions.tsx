@@ -21,10 +21,12 @@ export function PostActions({ id, title, counts }: { id: string; title: string; 
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [mine, setMine] = useState<Set<string>>(new Set());
+  // Nobody reacts to their own post: its totals show without buttons.
+  const [own, setOwn] = useState(false);
 
   useEffect(() => {
-    if (!session) { setMine(new Set()); return; }
-    api<{ kinds: string[] }>(`/board/${id}/reactions/mine`).then((r) => setMine(new Set(r.kinds))).catch(() => {});
+    if (!session) { setMine(new Set()); setOwn(false); return; }
+    api<{ kinds: string[]; own?: boolean }>(`/board/${id}/reactions/mine`).then((r) => { setMine(new Set(r.kinds)); setOwn(!!r.own); }).catch(() => {});
   }, [session, id]);
 
   async function toggle(k: string) {
@@ -43,7 +45,12 @@ export function PostActions({ id, title, counts }: { id: string; title: string; 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {Object.keys(LABELS).map((k) => (
+        {own ? (
+          <p className="text-sm text-muted">
+            {Object.keys(LABELS).map((k) => `${LABELS[k]} ${c[k] ?? 0}`).join(" · ")}
+            <span className="meta block">Reactions on your own post come from other people.</span>
+          </p>
+        ) : Object.keys(LABELS).map((k) => (
           <button key={k} type="button" disabled={!session || busy} aria-pressed={mine.has(k)}
             title={!session ? "Sign in to react" : mine.has(k) ? "Tap again to take it back" : ""}
             onClick={() => toggle(k)}

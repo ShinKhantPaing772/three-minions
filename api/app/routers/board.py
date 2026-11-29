@@ -209,13 +209,19 @@ def _reactable(db: Session, post_id: str, kind: str) -> BoardPost:
 
 @router.get("/{post_id}/reactions/mine")
 def my_reactions(post_id: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
-    """Which reactions the viewer has given this post, so the buttons can show as pressed."""
-    return {"kinds": sorted({r.data.get("kind") for r in _my_reactions(db, user.id, post_id)})}
+    """Which reactions the viewer has given this post, so the buttons can show as pressed, and whether
+    it's their own post, which shows its totals without buttons."""
+    p = db.get(BoardPost, post_id)
+    return {"kinds": sorted({r.data.get("kind") for r in _my_reactions(db, user.id, post_id)}),
+            "own": bool(p and p.author_user_id == user.id)}
 
 
 @router.post("/{post_id}/reactions/{kind}")
 def react(post_id: str, kind: str, user: User = Depends(require_signed_in), db: Session = Depends(get_db)):
     p = _reactable(db, post_id, kind)
+    # As for replies, shoutouts and owners' updates: a post's totals are always other people's.
+    if p.author_user_id == user.id:
+        raise HTTPException(403, "You can't react to your own post")
     if not any(r.data.get("kind") == kind for r in _my_reactions(db, user.id, post_id)):
         db.add(Record(collection="reactions", id=f"{user.id}:{post_id}:{kind}",
                       data={"user_id": user.id, "target_kind": "post", "target_id": post_id, "kind": kind,

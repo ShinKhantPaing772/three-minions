@@ -37,7 +37,7 @@ A front door to the internet for Fergie that works for someone who never signs u
 - Website (Next.js 15): [`web/app/`](../web/app) and [`web/components/`](../web/components).
 - Seed loader: [`api/scripts/load_seed.py`](../api/scripts/load_seed.py).
 - Ask Fergie: the search and the prompts are in [`api/app/services/assistant.py`](../api/app/services/assistant.py), the call to the model in [`llm.py`](../api/app/services/llm.py), and the panel in [`web/components/AskFergie.tsx`](../web/components/AskFergie.tsx).
-- Tests: [`api/tests/`](../api/tests). 392 tests cover fair decisions and appeals, sign-up protections, roles, the queue, claims, the board, reply edits and deletes, events and their comments, event registration, repeating dates, insights privacy, local news and groups, open-now, server restarts and what Ask Fergie may show.
+- Tests: [`api/tests/`](../api/tests). 394 tests cover fair decisions and appeals, sign-up protections, roles, the queue, claims, the board, reply edits and deletes, events and their comments, event registration, repeating dates, insights privacy, local news and groups, open-now, server restarts and what Ask Fergie may show.
 
 **Integrity:** TODO (replace with "Confirmed" once the team has checked it). Nothing in our repo, live site or video is written to influence judges or judging tools, and judges see exactly what every other user sees.
 
@@ -75,7 +75,25 @@ npm install
 npm run dev
 ```
 
-Run the tests with `cd api && .venv/bin/python -m pytest`.
+On Windows (PowerShell), the virtual environment's programs are in `.venv\Scripts` instead of `.venv/bin`:
+
+```powershell
+# Terminal 1: API
+cd api
+py -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m scripts.load_seed
+.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+
+# Terminal 2: website
+cd web
+npm install
+npm run dev
+```
+
+Run the tests with `cd api && .venv/bin/python -m pytest` (on Windows, `.venv\Scripts\python.exe -m pytest`).
+
+After pulling new code, run `pip install -r requirements.txt` in `api` and `npm install` in `web` again: new features sometimes add a package, and without it the API or the tests fail to start. `load_seed` resets the local database to the seed, which also adds any new tables.
 
 With Docker, `docker compose up --build` runs Postgres, the API and the website together. Copy `api/.env.example` and `web/.env.example` for the settings, which hold no real secrets.
 
@@ -237,7 +255,7 @@ We added one dataset: an open list of English profanities and slurs, for the fil
 - **Every edit to a business fact is checked on the server** ([`validate.py`](../api/app/services/validate.py)). We found that one badly formed set of opening hours, which any verified owner could send, crashed the whole directory. Now it's refused, and links must be web addresses.
 - **Business pages show everything the listing knows.** An **About** card lists food served, languages spoken, the area served (for trades that come to you), whether a clinic takes new patients, credentials, the year founded, tags, links to the business's own social accounts and its history. The hours card adds the season for seasonal businesses ("Closed for the season right now" when it is) and the next holidays and special days, each with its hours or "Closed". A special day outside the season isn't listed, matching the open-now rule. Most of these facts came with the seed with no source or date, so the page says that in one line instead of making one up; once an owner changes one, its own source and date show. Nothing new is stored: the API already sent these fields.
 - **Shoutouts, not star ratings.** Business pages show "Shoutouts from neighbours": a resident's few words on what they like, with their display name and date, newest first (four shown, the rest behind "Show more"). Signed-in residents can write one; it waits for an admin in the queue's **Shoutouts** section, which shows whether the writer is part of the business and how many shoutouts it already has. Turning one down needs a reason, and the writer sees it on the page and in My requests. The seed's own rules are enforced on the server: one per person per business, and never for a business you're part of. Vulgar words are refused, as on the board. We chose not to add stars or scores. A new or small business with two reviews can be sunk by one bad one, scores are easy to game, and complaints about named staff would land on a small town's admins. The seed has none either, and we won't invent them. The cost: a visitor can't compare businesses at a glance, and only praise is shown, so a shoutout is a recommendation, not a review. Shoutouts never change the directory's order and aren't in the JSON-LD.
-- **Thanks and Helpful on replies, shoutouts and owners' updates**, as well as on board posts. Each shows totals, never who, and the seed's 600-odd reactions on these now appear. Signed-in residents can press one and press again to take it back. Each kind takes only the reactions the seed gives it: replies and owners' updates take Thanks and Helpful, shoutouts take Thanks, and "Me too" stays on "looking for" posts. There are no dislikes. Nobody can react to what they wrote, so a total is always other people's; on your own words the totals show without buttons. Reactions never reorder or hide anything. Board posts keep their own routes, where your own post can still be reacted to; we left that as it was.
+- **Thanks and Helpful on replies, shoutouts and owners' updates**, as well as on board posts. Each shows totals, never who, and the seed's 600-odd reactions on these now appear. Signed-in residents can press one and press again to take it back. Each kind takes only the reactions the seed gives it: replies and owners' updates take Thanks and Helpful, shoutouts take Thanks, and "Me too" stays on "looking for" posts. There are no dislikes. Nobody can react to what they wrote, so a total is always other people's; on your own words the totals show without buttons. Reactions never reorder or hide anything. Board posts follow the same rule: nobody can react to their own post, and it shows its totals without buttons.
 - **More from the town's own record.** The events page ends with "Every year in Fergie": the town's seven regular events by month, each linked to its listing with the next date when one is listed. The home page says how far the nearby village, town and city are by car. An event's "Where" now says whether the venue is step-free, partly step-free or not, from the town's list of places or the business's own listing, and that it's worth checking with the organizer; a venue whose record doesn't say shows nothing. We left out the town record's census note, which is about how the sample data was made, and its map note, which the map already says in its own words.
 - **An MCP server that only reads.** Residents can reach Fergie from their own AI assistant at `/mcp`. It can't post, edit, sign in or see accounts: every tool calls a public GET route in the same process, so the privacy rules, "not known" facts and fair ordering apply unchanged, and nothing private can leak through a tool. It needs no key, keeps no session and is rate limited per connection. We wrote the small piece of the protocol it needs (initialize, tools/list, tools/call, answered as JSON over Streamable HTTP) rather than add a new dependency. Searches through it aren't counted in the Empty Storefront, since they aren't visits. Browser-based MCP tools on other sites can't reach it, because the API only allows requests from our own website; assistants that connect from their own servers, as Claude's connectors do, aren't affected.
 - **Owners edit weekly hours day by day**, including closed days, two or more opening times and closing after midnight. Holiday and seasonal hours can't be edited in the website yet.
