@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import is_admin, is_verified_owner, optional_user, require_signed_in
 from app.db import get_db
-from app.models import Business, FactChange, ReviewItem, User
+from app.models import Business, FactChange, Record, ReviewItem, User
 from app.services.facts import apply_changes, confirm_facts, fact_sources, without_accounts
 from app.services import new_business
 from app.services.hours import now_in_town
@@ -173,6 +173,16 @@ def my_requests(user: User = Depends(require_signed_in), db: Session = Depends(g
             out[-1]["proposed_name"] = (it.data.get("proposed") or {}).get("name")
         elif it.kind in ("correction_flag", "removal_request") and it.data.get("event_id"):
             out[-1] |= {"event_id": it.data["event_id"], "event_title": it.data.get("event_title")}
+    for r in db.scalars(select(Record).where(Record.collection == "shoutouts")).all():
+        d = r.data
+        if d.get("author_user_id") != user.id:
+            continue
+        b = db.get(Business, d.get("business_id"))
+        out.append({"id": f"shoutout:{r.id}", "kind": "shoutout", "status": d.get("status"), "submitted": d.get("created"),
+                    "decided": d.get("decided"), "details": d.get("text"),
+                    "business": {"id": b.id, "name": b.name} if b else None,
+                    "reason": d.get("decision_reason") if d.get("status") == "rejected" else None})
+    out.sort(key=lambda x: x.get("submitted") or "", reverse=True)
     return out
 
 

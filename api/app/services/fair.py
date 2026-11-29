@@ -42,7 +42,7 @@ def options(kind: str, decision: str, action: str | None = None) -> tuple[str, .
         return ("gone", "duplicate", "other") if approve else ("unverified", "wrong_info", "other")
     if approve:
         return None
-    if kind == "board_post":
+    if kind in ("board_post", "shoutout"):
         return REMOVING_WORDS
     if kind == "correction_flag":
         return ("already_right", "unverified", "other")
