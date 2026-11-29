@@ -60,3 +60,45 @@ def today_hours(b: dict, at: datetime | None = None) -> dict:
                  if ex.get("date") == at.strftime("%Y-%m-%d")), None)
     return {"day": DAYS[at.weekday()], "ranges": _ranges_for(b, at) or [], "note": note,
             "in_season": _in_season(b, at)}
+
+
+# How far ahead to look for the next opening: a little over a year, so a seasonal business's next season is found.
+LOOK_AHEAD_DAYS = 370
+# Open for longer than this without a break, and there's no closing time worth giving.
+ROUND_THE_CLOCK = timedelta(days=7)
+
+
+def visit(b: dict, at: datetime | None = None) -> dict:
+    """When an open business closes, or a closed one next opens, as town clock times ("2026-12-01T07:00").
+    Holidays, special hours, seasons and hours past midnight count, as they do for open_now. Both are None
+    when the listing doesn't say: no hours, permanently closed, no opening found, or open round the clock."""
+    out = {"closes": None, "opens": None}
+    if b.get("status") == "closed" or not b.get("hours"):
+        return out
+    at = (at or now_in_town()).replace(tzinfo=None)
+    today = datetime(at.year, at.month, at.day)
+    spans: list[list[datetime]] = []
+    # From yesterday, whose hours may run past midnight into today.
+    for n in range(-1, LOOK_AHEAD_DAYS + 1):
+        day = today + timedelta(days=n)
+        for start, end in sorted(_ranges_for(b, day) or []):
+            s, e = _minutes(start), _minutes(end)
+            if e <= s:  # closes after midnight
+                e += 1440
+            opens, closes = day + timedelta(minutes=s), day + timedelta(minutes=e)
+            if spans and opens <= spans[-1][1]:  # carries straight on from the one before
+                spans[-1][1] = max(spans[-1][1], closes)
+            else:
+                spans.append([opens, closes])
+        # Enough once something starts after now and has had a chance to be joined to what follows.
+        if spans and spans[-1][0] > at and day > spans[-1][1]:
+            break
+    for opens, closes in spans:
+        if opens <= at < closes:
+            if closes - at <= ROUND_THE_CLOCK:
+                out["closes"] = closes.isoformat(timespec="minutes")
+            return out
+        if opens > at:
+            out["opens"] = opens.isoformat(timespec="minutes")
+            return out
+    return out
