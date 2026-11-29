@@ -7,6 +7,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 
 import { useBusinessEdit } from "./BusinessEdit";
+import { ShareButton } from "./ShareButton";
 import { useSession } from "./useSession";
 
 type Mode = null | "claim" | "flag";
@@ -56,18 +57,9 @@ export function BusinessActions({ id, name, claimStatus, closed }: { id: string;
     }
   }
 
-  async function share() {
-    const url = window.location.href;
-    try {
-      if (navigator.share) await navigator.share({ title: name, url });
-      else { await navigator.clipboard.writeText(url); setMsg("Link copied."); }
-    } catch { /* cancelled */ }
-  }
-
   return (
     <section className="space-y-4 border-t border-line pt-6">
       <div className="flex flex-wrap gap-2">
-        <button onClick={share} className="chip">Share</button>
         {isOwner && pageEdit && !pageEdit.editing && <button onClick={() => { setMsg(null); setMode(null); pageEdit.start(); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="chip chip-on">Edit this page</button>}
         {isOwner && <button disabled={busy} onClick={confirmDetails} className="chip">Still correct</button>}
         {/* Anyone can pin up a business's details. For its owner it's the sign for their window. */}
@@ -102,6 +94,8 @@ export function BusinessActions({ id, name, claimStatus, closed }: { id: string;
       )}
 
       {msg && <p role="status" className="rounded-md border border-line bg-bone px-3 py-2 text-sm">{msg}{sentRequest && <> <Link href="/requests" className="link">Follow it in My requests</Link></>}</p>}
+
+      <ShareButton title={name} />
     </section>
   );
 }
