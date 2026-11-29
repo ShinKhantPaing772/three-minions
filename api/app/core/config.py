@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     spur_api_key: str = ""
     spur_base_url: str = "https://ai.spuric.com/v1"
     spur_model: str = ""
+    # Spur's models reason before answering. "low" keeps a call near a second; empty leaves the model's default.
+    spur_reasoning_effort: str = "low"
 
     @field_validator("database_url")
     @classmethod

@@ -94,6 +94,7 @@ We're building the **Fergie portal** for the Smalltown Bigportal track. Don't re
   - Modules: Empty Storefront (`/insights`, `api/app/services/gaps.py`) and owner insights (`/owner`, `api/app/routers/owner.py`).
   - Bounties: Lighthouse Keeper (JSON-LD on business pages, `/sitemap.xml`, `/robots.txt`, `/llms.txt`) and Corkboard (`/businesses/{id}/sign`, `/board/{id}/flyer`).
   - Also: consent banner and tracking, events, notices, `/demo` scenario page, one-click demo links `/demo/{admin|resident|owner}?next=/path`, admin `POST /api/v1/admin/reset-demo`.
+  - Ask Fergie, the AI side panel: `POST /api/v1/assistant` (`api/app/services/assistant.py`) and `web/components/AskFergie.tsx`. It needs `SPUR_API_KEY` and `SPUR_MODEL=spur-glm-5-3` in `api/.env` locally and in Render's dashboard. It only reads public listings through the pages' own search code. Never send board posts, replies or shoutouts to the model, and never build its cards from the model's words.
 - **Left:**
   - Deploy: web to Vercel, API to Render, Postgres on Neon. The API runs `load_seed --if-empty` on start, so restarts keep data.
   - Fill the `TODO`s in `submission/SUBMISSION.md`: team, URLs, video timestamps, a schema.org validator result, the Integrity line.

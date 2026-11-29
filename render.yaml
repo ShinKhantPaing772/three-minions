@@ -22,3 +22,8 @@ services:
       # Render's proxy is the only way in, so trust its forwarded client address for rate limits.
       - key: FORWARDED_ALLOW_IPS
         value: "*"
+      # Spur's AI service, for Ask Fergie. Enter the key in Render's dashboard; never commit it.
+      - key: SPUR_API_KEY
+        sync: false
+      - key: SPUR_MODEL
+        value: spur-glm-5-3
